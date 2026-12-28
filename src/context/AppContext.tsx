@@ -149,7 +149,18 @@ interface AppContextValue {
   toggleArchiveStudent: (id: string) => void;
   deleteStudent: (id: string) => void;
   logStudentStudy: (id: string, alsoLogRecord: boolean, notes?: string) => void;
-  recordStudiesForStudents: (studentIds: string[], date: string, notes?: string) => void;
+  recordStudiesForStudents: (
+    studentIds: string[],
+    date: string,
+    notes?: string,
+    recordId?: string
+  ) => void;
+  syncRecordStudies: (
+    recordId: string,
+    studentIds: string[],
+    date: string,
+    notes?: string
+  ) => void;
 
   activities: ScheduledActivity[];
   addActivity: (activity: Omit<ScheduledActivity, 'id'>) => ScheduledActivity;
@@ -319,6 +330,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteRecord = useCallback((id: string) => {
     setRecords((prev) => prev.filter((rec) => rec.id !== id));
+    setStudents((prev) =>
+      prev.map((s) => {
+        const remainingHistory = s.studyHistory.filter((h) => h.recordId !== id);
+        const removedCount = s.studyHistory.length - remainingHistory.length;
+        if (removedCount === 0) return s;
+        return {
+          ...s,
+          studiesRecorded: Math.max(0, s.studiesRecorded - removedCount),
+          studyHistory: remainingHistory,
+          lastStudyLabel: remainingHistory[0]?.label,
+        };
+      })
+    );
   }, []);
 
   const addStudent = useCallback(
@@ -354,27 +378,67 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const recordStudiesForStudents = useCallback(
-    (studentIds: string[], date: string, notes?: string) => {
+    (studentIds: string[], date: string, notes?: string, recordId?: string) => {
       if (studentIds.length === 0) return;
+      const counts = new Map<string, number>();
+      for (const id of studentIds) {
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
       const nowIso = new Date().toISOString();
       const currentYear = String(new Date().getFullYear());
       const timeLabel = formatTimestampLabel(nowIso).replace(`, ${currentYear}`, '');
       setStudents((prev) =>
         prev.map((s) => {
-          if (!studentIds.includes(s.id)) return s;
+          const times = counts.get(s.id) ?? 0;
+          if (times === 0) return s;
+          const newEntries = Array.from({ length: times }, (_, idx) => ({
+            id: `sh-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+            date,
+            label: timeLabel,
+            notes: notes?.trim() || undefined,
+            recordId,
+          }));
           return {
             ...s,
-            studiesRecorded: s.studiesRecorded + 1,
+            studiesRecorded: s.studiesRecorded + times,
             lastStudyLabel: timeLabel,
-            studyHistory: [
-              {
-                id: `sh-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-                date,
-                label: timeLabel,
-                notes: notes?.trim() || undefined,
-              },
-              ...s.studyHistory,
-            ],
+            studyHistory: [...newEntries, ...s.studyHistory],
+          };
+        })
+      );
+    },
+    []
+  );
+
+  const syncRecordStudies = useCallback(
+    (recordId: string, studentIds: string[], date: string, notes?: string) => {
+      const counts = new Map<string, number>();
+      for (const id of studentIds) {
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+      const nowIso = new Date().toISOString();
+      const currentYear = String(new Date().getFullYear());
+      const timeLabel = formatTimestampLabel(nowIso).replace(`, ${currentYear}`, '');
+      setStudents((prev) =>
+        prev.map((s) => {
+          const withoutOld = s.studyHistory.filter((h) => h.recordId !== recordId);
+          const removedCount = s.studyHistory.length - withoutOld.length;
+          const newTimes = counts.get(s.id) ?? 0;
+          if (removedCount === 0 && newTimes === 0) return s;
+
+          const newEntries = Array.from({ length: newTimes }, (_, idx) => ({
+            id: `sh-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+            date,
+            label: timeLabel,
+            notes: notes?.trim() || undefined,
+            recordId,
+          }));
+          const updatedHistory = [...newEntries, ...withoutOld];
+          return {
+            ...s,
+            studiesRecorded: Math.max(0, s.studiesRecorded - removedCount + newTimes),
+            lastStudyLabel: updatedHistory[0]?.label,
+            studyHistory: updatedHistory,
           };
         })
       );
@@ -385,10 +449,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const logStudentStudy = useCallback(
     (id: string, alsoLogRecord: boolean, notes?: string) => {
       const today = getTodayISO();
-      recordStudiesForStudents([id], today, notes);
+      let createdRecordId: string | undefined;
       if (alsoLogRecord) {
         const studentName = students.find((s) => s.id === id)?.name ?? 'Bible student';
-        addRecord({
+        const created = addRecord({
           date: today,
           durationMinutes: 60,
           initialCalls: 0,
@@ -397,7 +461,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           studentIds: [id],
           notes: notes?.trim() || `Bible study with ${studentName}.`,
         });
+        createdRecordId = created.id;
       }
+      recordStudiesForStudents([id], today, notes, createdRecordId);
     },
     [students, recordStudiesForStudents, addRecord]
   );
@@ -735,6 +801,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteStudent,
         logStudentStudy,
         recordStudiesForStudents,
+        syncRecordStudies,
         activities,
         addActivity,
         updateActivity,

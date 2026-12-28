@@ -409,3 +409,149 @@ export function formatReminderLabel(minutes?: number): string {
   return `${minutes} min before`;
 }
 
+export interface MonthlyMinutesAccounting {
+  monthKey: string;
+  loggedMinutes: number; // minutes logged in this month's records
+  carriedInMinutes: number; // leftover minutes (<60) rolled in from prior month(s)
+  availableMinutes: number; // loggedMinutes + carriedInMinutes
+  reportedHours: number; // Math.floor(availableMinutes / 60) — whole hours written on report
+  carriedOutMinutes: number; // availableMinutes % 60 — rolls forward to next month
+}
+
+/**
+ * Computes whole reportable hours for a month while carrying leftover minutes
+ * forward into the following month.
+ */
+export function calculateMonthlyMinutesAccounting(
+  targetMonthKey: string,
+  records: MinistryRecord[]
+): MonthlyMinutesAccounting {
+  const minutesByMonth = new Map<string, number>();
+  let earliestMonth = targetMonthKey;
+
+  for (const r of records) {
+    const m = r.date.slice(0, 7);
+    if (m < earliestMonth) earliestMonth = m;
+    minutesByMonth.set(m, (minutesByMonth.get(m) ?? 0) + r.durationMinutes);
+  }
+
+  let runningCarry = 0;
+  if (earliestMonth < targetMonthKey) {
+    let cursor = earliestMonth;
+    let guard = 0;
+    while (cursor < targetMonthKey && guard < 180) {
+      const logged = minutesByMonth.get(cursor) ?? 0;
+      const available = logged + runningCarry;
+      runningCarry = available % 60;
+      cursor = shiftMonthKey(cursor, 1);
+      guard += 1;
+    }
+  }
+
+  const loggedMinutes = minutesByMonth.get(targetMonthKey) ?? 0;
+  const carriedInMinutes = runningCarry;
+  const availableMinutes = loggedMinutes + carriedInMinutes;
+  const reportedHours = Math.floor(availableMinutes / 60);
+  const carriedOutMinutes = availableMinutes % 60;
+
+  return {
+    monthKey: targetMonthKey,
+    loggedMinutes,
+    carriedInMinutes,
+    availableMinutes,
+    reportedHours,
+    carriedOutMinutes,
+  };
+}
+
+export interface StudentStudyPeriodStat {
+  studentId: string;
+  name: string;
+  sessionCount: number; // total times studied during period
+  lastDate: string; // YYYY-MM-DD
+}
+
+export interface PeriodBibleStudyStats {
+  uniquePeopleCount: number; // countable Bible studies (unique people + unlinked manual entries)
+  uniqueStudentCount: number; // unique linked students studied with
+  totalSessions: number; // total study sessions conducted
+  unlinkedManualCount: number; // legacy/manual counts with no student selected
+  studentStats: StudentStudyPeriodStat[];
+}
+
+/**
+ * Counts occurrences of each studentId in a list of student IDs.
+ */
+export function countStudentIds(studentIds?: string[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  if (!studentIds) return counts;
+  for (const id of studentIds) {
+    counts[id] = (counts[id] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/**
+ * Converts a studentId -> count map back into a flat array (with repeats for sessions).
+ */
+export function expandStudentCounts(counts: Record<string, number>): string[] {
+  const out: string[] = [];
+  for (const [id, count] of Object.entries(counts)) {
+    const safeCount = Math.max(0, Math.floor(count));
+    for (let i = 0; i < safeCount; i++) {
+      out.push(id);
+    }
+  }
+  return out;
+}
+
+/**
+ * Summarizes Bible studies for a set of records so that studying with the same
+ * person multiple times counts as ONE Bible study for the period while still
+ * tracking the exact number of times conducted.
+ */
+export function getBibleStudyStatsForRecords(
+  records: MinistryRecord[],
+  students: { id: string; name: string }[]
+): PeriodBibleStudyStats {
+  const nameById = new Map(students.map((s) => [s.id, s.name]));
+  const map = new Map<string, StudentStudyPeriodStat>();
+  let totalSessions = 0;
+  let unlinkedManualCount = 0;
+
+  for (const rec of records) {
+    const ids = rec.studentIds ?? [];
+    if (ids.length > 0) {
+      for (const id of ids) {
+        totalSessions += 1;
+        const existing = map.get(id);
+        if (existing) {
+          existing.sessionCount += 1;
+          if (rec.date > existing.lastDate) existing.lastDate = rec.date;
+        } else {
+          map.set(id, {
+            studentId: id,
+            name: nameById.get(id) ?? 'Removed student',
+            sessionCount: 1,
+            lastDate: rec.date,
+          });
+        }
+      }
+    } else if (rec.bibleStudies > 0) {
+      unlinkedManualCount += rec.bibleStudies;
+      totalSessions += rec.bibleStudies;
+    }
+  }
+
+  const studentStats = Array.from(map.values()).sort(
+    (a, b) => b.sessionCount - a.sessionCount || a.name.localeCompare(b.name)
+  );
+
+  return {
+    uniquePeopleCount: studentStats.length + unlinkedManualCount,
+    uniqueStudentCount: studentStats.length,
+    totalSessions,
+    unlinkedManualCount,
+    studentStats,
+  };
+}

@@ -10,11 +10,15 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
-  formatDurationColon,
+  calculateMonthlyMinutesAccounting,
+  formatDurationHM,
   formatMonthFullYear,
+  formatMonthShortYear,
   formatTimestampLabel,
+  getBibleStudyStatsForRecords,
   getCategoryLabel,
   getCurrentMonthKey,
+  shiftMonthKey,
 } from '../utils/dateUtils';
 import { Modal } from './Modal';
 
@@ -23,6 +27,7 @@ export const SendReportModal: React.FC = () => {
     reportModalMonthKey,
     closeSendReport,
     records,
+    students,
     preferences,
     submittedReports,
     markReportSubmitted,
@@ -32,18 +37,23 @@ export const SendReportModal: React.FC = () => {
   const monthKey = reportModalMonthKey ?? getCurrentMonthKey();
   const existing = submittedReports[monthKey];
 
+  const minuteAccounting = useMemo(
+    () => calculateMonthlyMinutesAccounting(monthKey, records),
+    [monthKey, records]
+  );
+
   const monthSummary = useMemo(() => {
     const filtered = records.filter((r) => r.date.startsWith(monthKey));
-    return filtered.reduce(
-      (acc, r) => ({
-        minutes: acc.minutes + r.durationMinutes,
-        initialCalls: acc.initialCalls + r.initialCalls,
-        returnVisits: acc.returnVisits + r.returnVisits,
-        bibleStudies: acc.bibleStudies + r.bibleStudies,
-      }),
-      { minutes: 0, initialCalls: 0, returnVisits: 0, bibleStudies: 0 }
-    );
-  }, [records, monthKey]);
+    const studyStats = getBibleStudyStatsForRecords(filtered, students);
+    const initialCalls = filtered.reduce((acc, r) => acc + r.initialCalls, 0);
+    const returnVisits = filtered.reduce((acc, r) => acc + r.returnVisits, 0);
+    return {
+      initialCalls,
+      returnVisits,
+      bibleStudies: studyStats.uniquePeopleCount,
+      totalStudySessions: studyStats.totalSessions,
+    };
+  }, [records, students, monthKey]);
 
   const [sharedInMinistry, setSharedInMinistry] = useState(true);
   const [includePersonalNotes, setIncludePersonalNotes] = useState(false);
@@ -53,15 +63,24 @@ export const SendReportModal: React.FC = () => {
   useEffect(() => {
     if (!reportModalMonthKey) return;
     setSharedInMinistry(
-      existing ? existing.sharedInMinistry : monthSummary.minutes > 0 || monthSummary.bibleStudies > 0 || true
+      existing
+        ? existing.sharedInMinistry
+        : minuteAccounting.availableMinutes > 0 || monthSummary.bibleStudies > 0 || true
     );
     setComments(existing?.comments ?? '');
     setRecipient(existing?.recipient ?? '');
-  }, [reportModalMonthKey, existing, monthSummary.minutes, monthSummary.bibleStudies]);
+  }, [
+    reportModalMonthKey,
+    existing,
+    minuteAccounting.availableMinutes,
+    monthSummary.bibleStudies,
+  ]);
 
   const categoryLabel = getCategoryLabel(preferences);
   const isPioneer = preferences.publisherCategory === 'Pioneer' || preferences.specialArrangements === 'Missionary (Field)';
   const monthLabel = formatMonthFullYear(monthKey);
+  const nextMonthLabel = formatMonthShortYear(shiftMonthKey(monthKey, 1));
+  const prevMonthLabel = formatMonthShortYear(shiftMonthKey(monthKey, -1));
 
   const reportText = useMemo(() => {
     const lines = [
@@ -69,8 +88,8 @@ export const SendReportModal: React.FC = () => {
       `Category: ${categoryLabel}`,
       `Shared in the ministry: ${sharedInMinistry ? 'Yes' : 'No'}`,
     ];
-    if (isPioneer || monthSummary.minutes > 0) {
-      lines.push(`Hours: ${formatDurationColon(monthSummary.minutes)}`);
+    if (isPioneer || minuteAccounting.reportedHours > 0) {
+      lines.push(`Hours: ${minuteAccounting.reportedHours}`);
     }
     lines.push(`Bible Studies: ${monthSummary.bibleStudies}`);
     if (includePersonalNotes) {
@@ -81,7 +100,16 @@ export const SendReportModal: React.FC = () => {
       lines.push(`Comments: ${comments.trim()}`);
     }
     return lines.join('\n');
-  }, [monthLabel, categoryLabel, sharedInMinistry, isPioneer, monthSummary, includePersonalNotes, comments]);
+  }, [
+    monthLabel,
+    categoryLabel,
+    sharedInMinistry,
+    isPioneer,
+    minuteAccounting.reportedHours,
+    monthSummary,
+    includePersonalNotes,
+    comments,
+  ]);
 
   const handleCopy = async () => {
     try {
@@ -125,7 +153,10 @@ export const SendReportModal: React.FC = () => {
     markReportSubmitted({
       monthKey,
       sharedInMinistry,
-      totalMinutes: monthSummary.minutes,
+      totalMinutes: minuteAccounting.reportedHours * 60,
+      rawMinutes: minuteAccounting.loggedMinutes,
+      carriedInMinutes: minuteAccounting.carriedInMinutes,
+      carriedOutMinutes: minuteAccounting.carriedOutMinutes,
       bibleStudies: monthSummary.bibleStudies,
       initialCalls: monthSummary.initialCalls,
       returnVisits: monthSummary.returnVisits,
@@ -165,9 +196,11 @@ export const SendReportModal: React.FC = () => {
           </div>
           <div className="grid grid-cols-2 gap-gutter-sm pt-1">
             <div>
-              <span className="font-label text-label-sm text-on-surface-variant block">Hours</span>
+              <span className="font-label text-label-sm text-on-surface-variant block">
+                Hours (reported)
+              </span>
               <span className="font-headline text-headline-md text-on-surface tabular-nums">
-                {formatDurationColon(monthSummary.minutes)}
+                {minuteAccounting.reportedHours}
               </span>
             </div>
             <div>
@@ -179,11 +212,31 @@ export const SendReportModal: React.FC = () => {
               </span>
             </div>
           </div>
-          {includePersonalNotes && (
-            <p className="font-label text-label-sm text-on-surface-variant tabular-nums pt-1 border-t border-outline-variant/60">
-              {monthSummary.initialCalls} Initial calls · {monthSummary.returnVisits} Return visits
-            </p>
-          )}
+          <div className="flex flex-col gap-1 pt-1.5 border-t border-outline-variant/60 font-label text-label-sm text-on-surface-variant tabular-nums">
+            <span>
+              Total time: {formatDurationHM(minuteAccounting.availableMinutes)}
+              {minuteAccounting.carriedInMinutes > 0
+                ? ` (includes ${minuteAccounting.carriedInMinutes}m from ${prevMonthLabel})`
+                : ''}
+            </span>
+            {minuteAccounting.carriedOutMinutes > 0 && (
+              <span className="text-on-tertiary-container">
+                {minuteAccounting.carriedOutMinutes}m will carry over to {nextMonthLabel}
+              </span>
+            )}
+            {monthSummary.totalStudySessions > monthSummary.bibleStudies && (
+              <span>
+                {monthSummary.bibleStudies}{' '}
+                {monthSummary.bibleStudies === 1 ? 'person' : 'people'} counted (
+                {monthSummary.totalStudySessions} study sessions logged)
+              </span>
+            )}
+            {includePersonalNotes && (
+              <span>
+                {monthSummary.initialCalls} Initial calls · {monthSummary.returnVisits} Return visits
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Toggles */}

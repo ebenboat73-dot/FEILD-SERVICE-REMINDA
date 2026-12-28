@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
+  expandStudentCounts,
   formatPlannedDuration,
   formatTimerHMS,
   getTodayISO,
@@ -51,10 +52,13 @@ export const ActiveMinistryTimer: React.FC = () => {
   const [recordMinutes, setRecordMinutes] = useState(0);
   const [initialCalls, setInitialCalls] = useState(0);
   const [returnVisits, setReturnVisits] = useState(0);
-  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+  const [studentCounts, setStudentCounts] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState('');
   const [newStudentName, setNewStudentName] = useState('');
   const [addingInlineStudent, setAddingInlineStudent] = useState(false);
+
+  const selectedUniqueCount = Object.values(studentCounts).filter((c) => c > 0).length;
+  const selectedTotalSessions = Object.values(studentCounts).reduce((sum, c) => sum + c, 0);
 
   const activeStudents = students.filter((s) => !s.archived);
   const plannedSeconds = timer.plannedDurationMinutes * 60;
@@ -111,7 +115,7 @@ export const ActiveMinistryTimer: React.FC = () => {
     setRecordMinutes(totalMins % 60);
     setInitialCalls(0);
     setReturnVisits(0);
-    setSelectedStudentIds([]);
+    setStudentCounts({});
     setNotes('');
     setSaveOpen(true);
   };
@@ -132,10 +136,18 @@ export const ActiveMinistryTimer: React.FC = () => {
     );
   };
 
-  const toggleStudent = (id: string) => {
-    setSelectedStudentIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+  const incrementStudent = (id: string) => {
+    setStudentCounts((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
+  };
+
+  const decrementStudent = (id: string) => {
+    setStudentCounts((prev) => {
+      const nextCount = (prev[id] ?? 0) - 1;
+      const next = { ...prev };
+      if (nextCount <= 0) delete next[id];
+      else next[id] = nextCount;
+      return next;
+    });
   };
 
   const handleInlineAddStudent = () => {
@@ -147,7 +159,7 @@ export const ActiveMinistryTimer: React.FC = () => {
       location: '',
       notes: '',
     });
-    setSelectedStudentIds((prev) => [...prev, created.id]);
+    setStudentCounts((prev) => ({ ...prev, [created.id]: 1 }));
     setNewStudentName('');
     setAddingInlineStudent(false);
     showToast(`Added ${created.name} to Bible students.`);
@@ -156,17 +168,18 @@ export const ActiveMinistryTimer: React.FC = () => {
   const handleConfirmSave = () => {
     const today = getTodayISO();
     const durationMinutes = recordHours * 60 + recordMinutes;
-    addRecord({
+    const expandedIds = expandStudentCounts(studentCounts);
+    const created = addRecord({
       date: today,
-      durationMinutes: Math.max(1, durationMinutes),
+      durationMinutes: Math.max(0, durationMinutes),
       initialCalls,
       returnVisits,
-      bibleStudies: selectedStudentIds.length,
-      studentIds: selectedStudentIds,
+      bibleStudies: selectedUniqueCount,
+      studentIds: expandedIds.length > 0 ? expandedIds : undefined,
       notes: notes.trim() || undefined,
     });
-    if (selectedStudentIds.length > 0) {
-      recordStudiesForStudents(selectedStudentIds, today, notes);
+    if (expandedIds.length > 0) {
+      recordStudiesForStudents(expandedIds, today, notes, created.id);
     }
     stopTimer();
     setSaveOpen(false);
@@ -427,7 +440,11 @@ export const ActiveMinistryTimer: React.FC = () => {
           <div className="flex flex-col gap-gutter-xs">
             <div className="flex items-center justify-between">
               <span className="font-label text-label-md text-on-surface">
-                Bible studies conducted ({selectedStudentIds.length})
+                Bible studies conducted ({selectedUniqueCount}
+                {selectedTotalSessions > selectedUniqueCount
+                  ? ` · ${selectedTotalSessions} times`
+                  : ''}
+                )
               </span>
               <button
                 type="button"
@@ -458,28 +475,47 @@ export const ActiveMinistryTimer: React.FC = () => {
               </div>
             )}
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-col gap-1.5 max-h-44 overflow-y-auto">
               {activeStudents.length === 0 ? (
                 <p className="font-body text-body-md text-on-surface-variant">
                   No active Bible students yet.
                 </p>
               ) : (
                 activeStudents.map((student) => {
-                  const checked = selectedStudentIds.includes(student.id);
+                  const count = studentCounts[student.id] ?? 0;
                   return (
-                    <button
+                    <div
                       key={student.id}
-                      type="button"
-                      onClick={() => toggleStudent(student.id)}
-                      className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-md font-label text-label-md transition-colors ${
-                        checked
+                      className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 transition-colors ${
+                        count > 0
                           ? 'border-2 border-secondary bg-secondary-container text-on-secondary-container'
-                          : 'border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low'
+                          : 'border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low'
                       }`}
                     >
-                      {checked && <Check className="w-3.5 h-3.5" />}
-                      <span>{student.name}</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => incrementStudent(student.id)}
+                        className="flex-1 text-left min-w-0 inline-flex items-center gap-2"
+                      >
+                        {count > 0 && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        <span className="truncate font-label text-label-md">
+                          {student.name}
+                          {count > 0
+                            ? ` · ${count} ${count === 1 ? 'time' : 'times'}`
+                            : ''}
+                        </span>
+                      </button>
+                      {count > 0 && (
+                        <button
+                          type="button"
+                          aria-label={`Remove one study for ${student.name}`}
+                          onClick={() => decrementStudent(student.id)}
+                          className="w-7 h-7 rounded-sm bg-surface-container-lowest border border-outline-variant flex items-center justify-center text-on-surface shrink-0"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   );
                 })
               )}

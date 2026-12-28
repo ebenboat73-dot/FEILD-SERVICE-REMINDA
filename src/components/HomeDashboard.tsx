@@ -14,6 +14,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { PioneerCategory, PublisherCategory, SpecialArrangement } from '../types';
 import {
+  calculateMonthlyMinutesAccounting,
   calculateMonthlyProgressWithCarry,
   formatHoursDecimal,
   formatMonthFull,
@@ -22,6 +23,7 @@ import {
   formatRelativeDayLabel,
   formatReminderLabel,
   formatTimerHMS,
+  getBibleStudyStatsForRecords,
   getCategoryGoals,
   getCategoryLabel,
   getCurrentMonthKey,
@@ -62,6 +64,7 @@ function getActivityDotColor(type: 'ministry' | 'study' | 'visit'): string {
 export const HomeDashboard: React.FC = () => {
   const {
     records,
+    students,
     activities,
     preferences,
     updatePreferences,
@@ -97,7 +100,8 @@ export const HomeDashboard: React.FC = () => {
     const filtered = records.filter((r) => r.date.startsWith(currentMonthKey));
     const initialCalls = filtered.reduce((sum, r) => sum + r.initialCalls, 0);
     const returnVisits = filtered.reduce((sum, r) => sum + r.returnVisits, 0);
-    const bibleStudies = filtered.reduce((sum, r) => sum + r.bibleStudies, 0);
+    const studyStats = getBibleStudyStatsForRecords(filtered, students);
+    const minuteAccounting = calculateMonthlyMinutesAccounting(currentMonthKey, records);
     const progress = calculateMonthlyProgressWithCarry(
       currentMonthKey,
       categoryGoals.monthlyGoal,
@@ -105,9 +109,16 @@ export const HomeDashboard: React.FC = () => {
       preferences.carryForwardUnaccomplished,
       preferences.trackingStartMonth
     );
-    return { ...progress, initialCalls, returnVisits, bibleStudies };
+    return {
+      ...progress,
+      initialCalls,
+      returnVisits,
+      bibleStudies: studyStats.uniquePeopleCount,
+      minuteAccounting,
+    };
   }, [
     records,
+    students,
     currentMonthKey,
     categoryGoals.monthlyGoal,
     preferences.carryForwardUnaccomplished,
@@ -122,7 +133,7 @@ export const HomeDashboard: React.FC = () => {
     const loggedHours = loggedMinutes / 60;
     const initialCalls = filtered.reduce((sum, r) => sum + r.initialCalls, 0);
     const returnVisits = filtered.reduce((sum, r) => sum + r.returnVisits, 0);
-    const bibleStudies = filtered.reduce((sum, r) => sum + r.bibleStudies, 0);
+    const studyStats = getBibleStudyStatsForRecords(filtered, students);
     const effectiveGoal = categoryGoals.yearlyGoal;
     const remainingHours = Math.max(0, Math.round((effectiveGoal - loggedHours) * 10) / 10);
     const percent =
@@ -134,9 +145,9 @@ export const HomeDashboard: React.FC = () => {
       percent,
       initialCalls,
       returnVisits,
-      bibleStudies,
+      bibleStudies: studyStats.uniquePeopleCount,
     };
-  }, [records, serviceYear.startMonth, serviceYear.endMonth, categoryGoals.yearlyGoal]);
+  }, [records, students, serviceYear.startMonth, serviceYear.endMonth, categoryGoals.yearlyGoal]);
 
   const activeStats = isYearly
     ? {
@@ -160,17 +171,23 @@ export const HomeDashboard: React.FC = () => {
           categoryGoals.monthlyGoal > 0
             ? `${categoryLabel} · ${categoryGoals.monthlyGoal} hrs/month`
             : `${categoryLabel} · No monthly hour requirement`,
-        hoursLabel: formatHoursDecimal(monthlyStats.loggedHours),
+        hoursLabel: formatHoursDecimal(monthlyStats.minuteAccounting.availableMinutes / 60),
         bibleStudies: monthlyStats.bibleStudies,
         initialCalls: monthlyStats.initialCalls,
         returnVisits: monthlyStats.returnVisits,
         percent: monthlyStats.percent,
         remainingHours: monthlyStats.remainingHours,
         hasGoal: monthlyStats.effectiveGoal > 0,
-        carryNote:
+        carryNote: [
           monthlyStats.carriedForward > 0
-            ? `+${formatHoursDecimal(monthlyStats.carriedForward)} hrs carried forward (${formatHoursDecimal(monthlyStats.effectiveGoal)} hrs total goal)`
+            ? `+${formatHoursDecimal(monthlyStats.carriedForward)} hrs goal carried forward (${formatHoursDecimal(monthlyStats.effectiveGoal)} hrs total)`
             : null,
+          monthlyStats.minuteAccounting.carriedOutMinutes > 0
+            ? `Report: ${monthlyStats.minuteAccounting.reportedHours} hrs · ${monthlyStats.minuteAccounting.carriedOutMinutes}m carries to next month`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' · ') || null,
       };
 
   // Real cumulative chart series derived strictly from user-logged records
@@ -181,15 +198,9 @@ export const HomeDashboard: React.FC = () => {
     const studiesArr: number[] = [];
 
     for (const day of CHECKPOINT_DAYS) {
-      let mins = 0;
-      let bs = 0;
-      for (const r of monthRecords) {
-        const recDay = Number(r.date.slice(8, 10));
-        if (recDay <= day) {
-          mins += r.durationMinutes;
-          bs += r.bibleStudies;
-        }
-      }
+      const upToDay = monthRecords.filter((r) => Number(r.date.slice(8, 10)) <= day);
+      const mins = upToDay.reduce((sum, r) => sum + r.durationMinutes, 0);
+      const bs = getBibleStudyStatsForRecords(upToDay, students).uniquePeopleCount;
       hoursArr.push(Math.round((mins / 60) * 10) / 10);
       studiesArr.push(bs);
     }
@@ -222,7 +233,7 @@ export const HomeDashboard: React.FC = () => {
       studiesLine: studiesPts.map((p) => `${p.x},${p.y}`).join(' '),
       hasAnyData: monthRecords.length > 0,
     };
-  }, [records, chartMonthKey, categoryGoals.monthlyGoal]);
+  }, [records, students, chartMonthKey, categoryGoals.monthlyGoal]);
 
   const upcomingActivities = useMemo(() => {
     return [...activities]

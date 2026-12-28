@@ -41,6 +41,7 @@ export interface StudyHistoryEntry {
   date: string; // YYYY-MM-DD
   label: string;
   notes?: string;
+  recordId?: string;
 }
 
 export interface BibleStudent {
@@ -83,8 +84,11 @@ export interface SubmittedReport {
   monthKey: string; // YYYY-MM
   sentAt: string; // ISO string
   sharedInMinistry: boolean;
-  totalMinutes: number;
-  bibleStudies: number;
+  totalMinutes: number; // whole hours * 60 reported
+  rawMinutes?: number; // minutes logged in this month before rollover
+  carriedInMinutes?: number;
+  carriedOutMinutes?: number;
+  bibleStudies: number; // unique people studied with in the month
   initialCalls: number;
   returnVisits: number;
   comments?: string;
