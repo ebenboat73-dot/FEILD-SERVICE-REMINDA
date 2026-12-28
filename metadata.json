@@ -1,0 +1,6 @@
+{
+  "name": "Field Service Reminder",
+  "description": "A calm, warm field service tracker for logging ministry hours, timing sessions, scheduling visits, and managing Bible students.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

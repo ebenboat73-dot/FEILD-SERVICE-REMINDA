@@ -1,0 +1,525 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Home Dashboard — Field Service Reminder</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="28183bfdb0a56335===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#F9844A',
+        'on-primary': '#351000',
+        'primary-container': '#FFEDE6',
+        'on-primary-container': '#7B2F00',
+        'secondary': '#277C78',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#E4F2F1',
+        'on-secondary-container': '#003735',
+        'tertiary': '#F9C74F',
+        'on-tertiary': '#251A00',
+        'tertiary-container': '#FFEFD3',
+        'on-tertiary-container': '#5B4300',
+        'positive': '#90BE6D',
+        'on-positive': '#1C2E0F',
+        'positive-container': '#EEF6E7',
+        'on-positive-container': '#264113',
+        'surface': '#FFFCF5',
+        'on-surface': '#30343B',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F7F3EA',
+        'surface-container': '#F3F0EA',
+        'surface-container-high': '#E5E2DC',
+        'on-surface-variant': '#5F5E59',
+        'outline': '#73777F',
+        'outline-variant': '#E5E2DC',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#410002',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'timer-mono': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'timer-mono-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col lg:flex-row">
+    <!-- Desktop Sidebar -->
+    <aside class="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 lg:min-h-screen bg-surface-container-lowest border-r border-outline-variant p-gutter-md justify-between">
+      <div class="flex flex-col gap-gutter-lg">
+        <div class="flex items-center gap-gutter-sm px-gutter-sm py-2">
+          <span class="inline-flex items-center justify-center w-9 h-9 rounded-md bg-primary-container text-on-primary-container">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;">wb_sunny</span>
+          </span>
+          <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Field Service</span>
+        </div>
+        <nav aria-label="Primary navigation">
+          <ul data-component-id="list-interactive" data-component-type="list" data-component-variant="interactive" class="flex flex-col gap-gutter-xs">
+            <li>
+              <a href="HomeDashboard.html" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-md py-2.5 rounded-md bg-primary-container text-on-primary-container font-label text-label-lg">
+                <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">home</span>
+                <span data-design-text-token="label-lg">Home</span>
+              </a>
+            </li>
+            <li>
+              <a href="../ministry-details/MinistryDetails.html" class="flex items-center gap-gutter-sm px-gutter-md py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low font-label text-label-lg">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bar_chart</span>
+                <span data-design-text-token="label-lg">Details</span>
+              </a>
+            </li>
+            <li>
+              <a href="../calendar/Calendar.html" class="flex items-center gap-gutter-sm px-gutter-md py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low font-label text-label-lg">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_month</span>
+                <span data-design-text-token="label-lg">Calendar</span>
+              </a>
+            </li>
+            <li>
+              <a href="../bible-students/BibleStudents.html" class="flex items-center gap-gutter-sm px-gutter-md py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low font-label text-label-lg">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">group</span>
+                <span data-design-text-token="label-lg">Students</span>
+              </a>
+            </li>
+            <li>
+              <a href="../settings/Settings.html" class="flex items-center gap-gutter-sm px-gutter-md py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low font-label text-label-lg">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+                <span data-design-text-token="label-lg">Settings</span>
+              </a>
+            </li>
+          </ul>
+        </nav>
+      </div>
+      <div class="px-gutter-sm py-2 rounded-md bg-surface-container-low">
+        <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Joy in Sharing</p>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col min-h-screen">
+      <main class="w-full max-w-3xl mx-auto px-page-margin pt-gutter-lg pb-24 lg:pb-gutter-xl flex flex-col gap-gutter-md">
+        <!-- A. Header -->
+        <header class="flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="inline-flex items-center justify-center w-10 h-10 rounded-md bg-primary-container text-on-primary-container shrink-0">
+              <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">wb_sunny</span>
+            </span>
+            <div>
+              <p class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">Field Service Reminder · December 2026</p>
+              <h1 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Good morning</h1>
+            </div>
+          </div>
+          <a href="../settings/Settings.html" aria-label="Open settings" class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+          </a>
+        </header>
+
+        <!-- F. Monthly Report Reminder (dismissible) -->
+        <article id="report-reminder" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-tertiary-container border border-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+          <div class="flex items-start justify-between gap-gutter-sm">
+            <div class="flex items-start gap-gutter-sm">
+              <span class="material-symbols-outlined text-on-tertiary-container text-[22px] mt-0.5 shrink-0" aria-hidden="true">notifications_active</span>
+              <div>
+                <h2 class="font-title text-title-md text-on-tertiary-container" data-design-text-token="title-md">Monthly Report Reminder</h2>
+                <p class="font-body text-body-md text-on-tertiary-container text-pretty" data-design-text-token="body-md">It&#39;s time to submit your field service report for December.</p>
+              </div>
+            </div>
+            <button type="button" id="dismiss-reminder-btn" aria-label="Dismiss reminder" class="inline-flex items-center justify-center w-8 h-8 rounded-full text-on-tertiary-container hover:bg-surface-container-lowest/60 shrink-0">
+              <span class="material-symbols-outlined text-[18px]">close</span>
+            </button>
+          </div>
+          <div class="flex items-center justify-end gap-gutter-sm">
+            <a href="../ministry-details/MinistryDetails.html" class="px-gutter-md py-2 rounded-md bg-surface-container-lowest text-on-surface font-label text-label-lg border border-outline-variant hover:bg-surface-container-low">
+              <span data-design-text-token="label-lg">Review Report</span>
+            </a>
+          </div>
+        </article>
+
+        <!-- B. Monthly Progress -->
+        <section aria-labelledby="monthly-progress-heading">
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-md shadow-sm flex flex-col gap-gutter-md">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <div>
+                <h2 id="monthly-progress-heading" class="font-title text-title-lg text-on-surface" data-design-text-token="title-lg">December Progress</h2>
+                <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Regular Pioneer goal: 50 hours</p>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-positive-container text-on-positive-container font-label text-label-md shrink-0" data-design-text-token="label-md">84% of goal</span>
+            </header>
+
+            <div class="flex flex-wrap items-baseline gap-x-gutter-lg gap-y-gutter-xs">
+              <div class="flex items-baseline gap-1.5">
+                <span class="font-display text-display-lg-mobile text-on-surface tabular-nums" data-design-text-token="display-lg-mobile">42</span>
+                <span class="font-body text-body-lg text-on-surface-variant" data-design-text-token="body-lg">hours</span>
+              </div>
+              <div class="flex items-baseline gap-1.5">
+                <span class="font-display text-display-lg-mobile text-secondary tabular-nums" data-design-text-token="display-lg-mobile">6</span>
+                <span class="font-body text-body-lg text-on-surface-variant" data-design-text-token="body-lg">Bible studies</span>
+              </div>
+            </div>
+
+            <!-- Progress bar -->
+            <div class="flex flex-col gap-gutter-xs">
+              <div class="w-full h-2.5 rounded-full bg-surface-container overflow-hidden" role="progressbar" aria-valuenow="42" aria-valuemin="0" aria-valuemax="50" aria-label="Monthly ministry hours progress">
+                <div class="h-full rounded-full bg-positive" style="width: 84%;"></div>
+              </div>
+              <div class="flex items-center justify-between font-label text-label-md text-on-surface-variant">
+                <span class="tabular-nums" data-design-text-token="label-md">18 Initial calls · 14 Return visits</span>
+                <span class="tabular-nums" data-design-text-token="label-md">8 hrs remaining</span>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- D. Ministry Recording Section -->
+        <section aria-label="Ministry recording">
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-sm shadow-sm grid grid-cols-[1fr_1.4fr] items-center gap-gutter-sm">
+            <a href="../ministry-details/MinistryDetails.html" class="flex items-center justify-center gap-gutter-sm min-h-[48px] px-gutter-md py-2.5 rounded-md bg-surface-container-low text-on-surface font-label text-label-lg hover:bg-surface-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-secondary text-[20px]" aria-hidden="true">history</span>
+              <span data-design-text-token="label-lg">Records</span>
+            </a>
+            <button type="button" id="open-timer-setup-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm min-h-[48px] px-gutter-md py-2.5 rounded-md bg-primary text-on-primary font-label text-label-lg shadow-sm hover:opacity-95 transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span>
+              <span data-design-text-token="label-lg">Start Ministry</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- C. Cumulative Progress Chart (Exactly TWO lines) -->
+        <section aria-labelledby="chart-heading">
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-md shadow-sm flex flex-col gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <div>
+                <h2 id="chart-heading" class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Cumulative Progress</h2>
+                <p id="chart-point-readout" class="font-label text-label-md text-on-surface-variant tabular-nums" data-design-text-token="label-md">Dec 28: 42 hrs · 6 studies</p>
+              </div>
+              <label class="sr-only" for="period-select">Reporting period</label>
+              <select id="period-select" class="rounded-md border border-outline-variant bg-surface-container-low text-on-surface font-label text-label-md py-1.5 pl-3 pr-8 focus:border-secondary focus:ring-secondary">
+                <option value="dec">Dec 2026</option>
+                <option value="nov">Nov 2026</option>
+                <option value="oct">Oct 2026</option>
+              </select>
+            </header>
+
+            <!-- Legend -->
+            <div class="flex items-center gap-gutter-md">
+              <div class="flex items-center gap-1.5">
+                <span class="w-3 h-3 rounded-full bg-secondary inline-block"></span>
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Ministry Hours</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="w-3 h-3 rounded-full bg-primary inline-block"></span>
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Bible Studies</span>
+              </div>
+            </div>
+
+            <!-- Two-Line SVG Chart -->
+            <div class="w-full pt-1">
+              <svg id="cumulative-chart" viewBox="0 0 320 140" class="w-full h-36 overflow-visible" role="img" aria-label="Cumulative progress chart showing Ministry Hours and Bible Studies">
+                <!-- Subtle horizontal grid lines -->
+                <line x1="28" y1="20" x2="310" y2="20" stroke="#E5E2DC" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="28" y1="65" x2="310" y2="65" stroke="#E5E2DC" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="28" y1="110" x2="310" y2="110" stroke="#E5E2DC" stroke-width="1"></line>
+
+                <!-- Y-axis labels -->
+                <text x="20" y="24" text-anchor="end" class="fill-on-surface-variant text-[10px] font-label tabular-nums">50</text>
+                <text x="20" y="69" text-anchor="end" class="fill-on-surface-variant text-[10px] font-label tabular-nums">25</text>
+                <text x="20" y="114" text-anchor="end" class="fill-on-surface-variant text-[10px] font-label tabular-nums">0</text>
+
+                <!-- X-axis labels -->
+                <text x="36" y="128" text-anchor="middle" class="fill-on-surface-variant text-[10px] font-label tabular-nums">1</text>
+                <text x="104" y="128" text-anchor="middle" class="fill-on-surface-variant text-[10px] font-label tabular-nums">7</text>
+                <text x="172" y="128" text-anchor="middle" class="fill-on-surface-variant text-[10px] font-label tabular-nums">14</text>
+                <text x="240" y="128" text-anchor="middle" class="fill-on-surface-variant text-[10px] font-label tabular-nums">21</text>
+                <text x="304" y="128" text-anchor="middle" class="fill-on-surface-variant text-[10px] font-label tabular-nums">28</text>
+
+                <!-- Line 1: Ministry Hours (Deep Teal #277C78) -->
+                <polyline id="hours-line" fill="none" stroke="#277C78" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="36,106 104,92 172,72 240,51 304,34"></polyline>
+                <!-- Line 2: Bible Studies (Soft Orange #F9844A) scaled cleanly -->
+                <polyline id="studies-line" fill="none" stroke="#F9844A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="36,108 104,104 172,101 240,98 304,95"></polyline>
+
+                <!-- Interactive Points -->
+                <g id="chart-points">
+                  <circle cx="36" cy="106" r="4" fill="#277C78" class="cursor-pointer" data-idx="0"></circle>
+                  <circle cx="104" cy="92" r="4" fill="#277C78" class="cursor-pointer" data-idx="1"></circle>
+                  <circle cx="172" cy="72" r="4" fill="#277C78" class="cursor-pointer" data-idx="2"></circle>
+                  <circle cx="240" cy="51" r="4" fill="#277C78" class="cursor-pointer" data-idx="3"></circle>
+                  <circle cx="304" cy="34" r="5" fill="#277C78" stroke="#FFFFFF" stroke-width="2" class="cursor-pointer" data-idx="4"></circle>
+
+                  <circle cx="36" cy="108" r="4" fill="#F9844A" class="cursor-pointer" data-idx="0"></circle>
+                  <circle cx="104" cy="104" r="4" fill="#F9844A" class="cursor-pointer" data-idx="1"></circle>
+                  <circle cx="172" cy="101" r="4" fill="#F9844A" class="cursor-pointer" data-idx="2"></circle>
+                  <circle cx="240" cy="98" r="4" fill="#F9844A" class="cursor-pointer" data-idx="3"></circle>
+                  <circle cx="304" cy="95" r="5" fill="#F9844A" stroke="#FFFFFF" stroke-width="2" class="cursor-pointer" data-idx="4"></circle>
+                </g>
+              </svg>
+            </div>
+          </article>
+        </section>
+
+        <!-- E. Upcoming Activities -->
+        <section aria-labelledby="upcoming-heading" class="flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between">
+            <h2 id="upcoming-heading" class="font-title text-title-lg text-on-surface" data-design-text-token="title-lg">Upcoming Activities</h2>
+            <a href="../calendar/Calendar.html" class="font-label text-label-lg text-secondary hover:underline" data-design-text-token="label-lg">View All</a>
+          </div>
+          <ul data-component-id="list-two-line" data-component-type="list" data-component-variant="two-line" class="bg-surface-container-lowest border border-outline-variant rounded-lg divide-y divide-outline-variant shadow-sm">
+            <li class="px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="w-2.5 h-2.5 rounded-full bg-primary shrink-0"></span>
+                <div>
+                  <p class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Field Ministry</p>
+                  <p class="font-body text-body-md text-on-surface-variant tabular-nums" data-design-text-token="body-md">Today 7:00 AM</p>
+                </div>
+              </div>
+              <span class="material-symbols-outlined text-on-surface-variant text-[20px]" aria-hidden="true">chevron_right</span>
+            </li>
+            <li class="px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="w-2.5 h-2.5 rounded-full bg-secondary shrink-0"></span>
+                <div>
+                  <p class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Bible Study with John</p>
+                  <p class="font-body text-body-md text-on-surface-variant tabular-nums" data-design-text-token="body-md">Today 4:00 PM</p>
+                </div>
+              </div>
+              <span class="material-symbols-outlined text-on-surface-variant text-[20px]" aria-hidden="true">chevron_right</span>
+            </li>
+            <li class="px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="w-2.5 h-2.5 rounded-full bg-tertiary shrink-0"></span>
+                <div>
+                  <p class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Return Visit</p>
+                  <p class="font-body text-body-md text-on-surface-variant tabular-nums" data-design-text-token="body-md">Tomorrow 8:00 AM</p>
+                </div>
+              </div>
+              <span class="material-symbols-outlined text-on-surface-variant text-[20px]" aria-hidden="true">chevron_right</span>
+            </li>
+          </ul>
+        </section>
+      </main>
+    </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav aria-label="Bottom navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-surface-container-lowest border-t border-outline-variant px-gutter-sm py-1.5">
+      <ul class="grid grid-cols-5 items-center max-w-md mx-auto">
+        <li>
+          <a href="HomeDashboard.html" aria-current="page" class="flex flex-col items-center justify-center min-h-[48px] gap-0.5 text-on-primary-container">
+            <span class="px-3 py-0.5 rounded-full bg-primary-container">
+              <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">home</span>
+            </span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+          </a>
+        </li>
+        <li>
+          <a href="../ministry-details/MinistryDetails.html" class="flex flex-col items-center justify-center min-h-[48px] gap-0.5 text-on-surface-variant hover:text-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bar_chart</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Details</span>
+          </a>
+        </li>
+        <li>
+          <a href="../calendar/Calendar.html" class="flex flex-col items-center justify-center min-h-[48px] gap-0.5 text-on-surface-variant hover:text-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_month</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Calendar</span>
+          </a>
+        </li>
+        <li>
+          <a href="../bible-students/BibleStudents.html" class="flex flex-col items-center justify-center min-h-[48px] gap-0.5 text-on-surface-variant hover:text-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">group</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Students</span>
+          </a>
+        </li>
+        <li>
+          <a href="../settings/Settings.html" class="flex flex-col items-center justify-center min-h-[48px] gap-0.5 text-on-surface-variant hover:text-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Settings</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+  </div>
+
+  <!-- Screen 2: Ministry Timer Setup Modal -->
+  <dialog id="timer-setup-dialog" data-component-id="modal-standard" data-component-type="modal" data-component-variant="standard" aria-labelledby="timer-setup-title" class="w-full max-w-md rounded-xl bg-surface-container-lowest border border-outline-variant p-gutter-lg shadow-lg backdrop:bg-on-surface/40">
+    <header class="flex items-start justify-between gap-gutter-sm mb-gutter-md">
+      <h2 id="timer-setup-title" class="font-title text-title-lg text-on-surface text-balance" data-design-text-token="title-lg">How long do you plan to be in the ministry?</h2>
+      <button type="button" id="close-timer-setup-btn" aria-label="Close dialog" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container-low text-on-surface-variant hover:bg-surface-container-high shrink-0">
+        <span class="material-symbols-outlined text-[20px]">close</span>
+      </button>
+    </header>
+
+    <div id="duration-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-gutter-sm mb-gutter-lg" role="radiogroup" aria-label="Planned ministry duration">
+      <button type="button" data-duration="30 minutes" class="duration-pill min-h-[44px] px-3 py-2 rounded-md border border-outline-variant bg-surface-container-lowest text-on-surface font-label text-label-md hover:bg-surface-container-low">30 minutes</button>
+      <button type="button" data-duration="1 hour" class="duration-pill min-h-[44px] px-3 py-2 rounded-md border border-outline-variant bg-surface-container-lowest text-on-surface font-label text-label-md hover:bg-surface-container-low">1 hour</button>
+      <button type="button" data-duration="1 hour 30 minutes" class="duration-pill min-h-[44px] px-3 py-2 rounded-md border border-outline-variant bg-surface-container-lowest text-on-surface font-label text-label-md hover:bg-surface-container-low">1 hr 30 min</button>
+      <button type="button" data-duration="2 hours" aria-checked="true" class="duration-pill min-h-[44px] px-3 py-2 rounded-md border-2 border-secondary bg-secondary-container text-on-secondary-container font-label text-label-md">2 hours</button>
+      <button type="button" data-duration="2 hours 30 minutes" class="duration-pill min-h-[44px] px-3 py-2 rounded-md border border-outline-variant bg-surface-container-lowest text-on-surface font-label text-label-md hover:bg-surface-container-low">2 hr 30 min</button>
+      <button type="button" data-duration="3 hours" class="duration-pill min-h-[44px] px-3 py-2 rounded-md border border-outline-variant bg-surface-container-lowest text-on-surface font-label text-label-md hover:bg-surface-container-low">3 hours</button>
+      <button type="button" data-duration="3 hours 30 minutes" class="duration-pill min-h-[44px] px-3 py-2 rounded-md border border-outline-variant bg-surface-container-lowest text-on-surface font-label text-label-md hover:bg-surface-container-low">3 hr 30 min</button>
+      <button type="button" data-duration="4 hours" class="duration-pill min-h-[44px] px-3 py-2 rounded-md border border-outline-variant bg-surface-container-lowest text-on-surface font-label text-label-md hover:bg-surface-container-low">4 hours</button>
+      <button type="button" data-duration="4 hours 30 minutes" class="duration-pill min-h-[44px] px-3 py-2 rounded-md border border-outline-variant bg-surface-container-lowest text-on-surface font-label text-label-md hover:bg-surface-container-low">4 hr 30 min</button>
+      <button type="button" data-duration="5 hours" class="duration-pill min-h-[44px] px-3 py-2 rounded-md border border-outline-variant bg-surface-container-lowest text-on-surface font-label text-label-md hover:bg-surface-container-low">5 hours</button>
+      <button type="button" data-duration="5 hours 30 minutes" class="duration-pill min-h-[44px] px-3 py-2 rounded-md border border-outline-variant bg-surface-container-lowest text-on-surface font-label text-label-md hover:bg-surface-container-low">5 hr 30 min</button>
+      <button type="button" data-duration="6 hours" class="duration-pill min-h-[44px] px-3 py-2 rounded-md border border-outline-variant bg-surface-container-lowest text-on-surface font-label text-label-md hover:bg-surface-container-low">6 hours</button>
+    </div>
+
+    <footer class="flex items-center justify-end gap-gutter-sm">
+      <a href="../active-ministry-timer/ActiveMinistryTimer.html" class="w-full inline-flex items-center justify-center gap-gutter-sm min-h-[48px] px-gutter-lg py-3 rounded-md bg-primary text-on-primary font-label text-label-lg shadow-sm hover:opacity-95">
+        <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span>
+        <span data-design-text-token="label-lg">Start Ministry</span>
+      </a>
+    </footer>
+  </dialog>
+
+  <script>
+    (function () {
+      const dialog = document.getElementById('timer-setup-dialog');
+      const openBtn = document.getElementById('open-timer-setup-btn');
+      const closeBtn = document.getElementById('close-timer-setup-btn');
+      const reminder = document.getElementById('report-reminder');
+      const dismissBtn = document.getElementById('dismiss-reminder-btn');
+
+      if (openBtn && dialog) {
+        openBtn.addEventListener('click', () => dialog.showModal());
+      }
+      if (closeBtn && dialog) {
+        closeBtn.addEventListener('click', () => dialog.close());
+      }
+      if (dismissBtn && reminder) {
+        dismissBtn.addEventListener('click', () => { reminder.hidden = true; });
+      }
+
+      const pills = document.querySelectorAll('.duration-pill');
+      pills.forEach(pill => {
+        pill.addEventListener('click', () => {
+          pills.forEach(p => {
+            p.classList.remove('border-2', 'border-secondary', 'bg-secondary-container', 'text-on-secondary-container');
+            p.classList.add('border', 'border-outline-variant', 'bg-surface-container-lowest', 'text-on-surface');
+            p.setAttribute('aria-checked', 'false');
+          });
+          pill.classList.remove('border', 'border-outline-variant', 'bg-surface-container-lowest', 'text-on-surface');
+          pill.classList.add('border-2', 'border-secondary', 'bg-secondary-container', 'text-on-secondary-container');
+          pill.setAttribute('aria-checked', 'true');
+        });
+      });
+
+      const periods = {
+        dec: {
+          labels: ['Dec 1', 'Dec 7', 'Dec 14', 'Dec 21', 'Dec 28'],
+          hours: [2, 10, 21, 33, 42],
+          studies: [1, 2, 3, 5, 6],
+          hoursPts: '36,106 104,92 172,72 240,51 304,34',
+          studiesPts: '36,108 104,104 172,101 240,98 304,95'
+        },
+        nov: {
+          labels: ['Nov 1', 'Nov 7', 'Nov 14', 'Nov 21', 'Nov 28'],
+          hours: [3, 14, 26, 38, 50],
+          studies: [1, 2, 4, 5, 5],
+          hoursPts: '36,104 104,85 172,63 240,42 304,20',
+          studiesPts: '36,108 104,104 172,100 240,98 304,98'
+        },
+        oct: {
+          labels: ['Oct 1', 'Oct 7', 'Oct 14', 'Oct 21', 'Oct 28'],
+          hours: [2, 11, 22, 34, 46],
+          studies: [1, 2, 3, 4, 5],
+          hoursPts: '36,106 104,90 172,70 240,49 304,27',
+          studiesPts: '36,108 104,104 172,101 240,100 304,98'
+        }
+      };
+
+      let currentPeriod = 'dec';
+      const readout = document.getElementById('chart-point-readout');
+      const hoursLine = document.getElementById('hours-line');
+      const studiesLine = document.getElementById('studies-line');
+      const periodSelect = document.getElementById('period-select');
+
+      function updateReadout(idx) {
+        const data = periods[currentPeriod];
+        readout.textContent = `${data.labels[idx]}: ${data.hours[idx]} hrs · ${data.studies[idx]} Bible studies`;
+      }
+
+      if (periodSelect) {
+        periodSelect.addEventListener('change', (e) => {
+          currentPeriod = e.target.value;
+          const data = periods[currentPeriod];
+          hoursLine.setAttribute('points', data.hoursPts);
+          studiesLine.setAttribute('points', data.studiesPts);
+          updateReadout(4);
+        });
+      }
+
+      document.querySelectorAll('#chart-points circle').forEach(pt => {
+        pt.addEventListener('click', () => {
+          const idx = Number(pt.getAttribute('data-idx'));
+          updateReadout(idx);
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

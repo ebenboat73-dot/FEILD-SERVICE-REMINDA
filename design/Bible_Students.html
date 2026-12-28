@@ -1,0 +1,320 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bible Students — Field Service Reminder</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="28183bfdb0a56335===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#F9844A',
+        'on-primary': '#351000',
+        'primary-container': '#FFEDE6',
+        'on-primary-container': '#7B2F00',
+        'secondary': '#277C78',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#E4F2F1',
+        'on-secondary-container': '#003735',
+        'tertiary': '#F9C74F',
+        'on-tertiary': '#251A00',
+        'tertiary-container': '#FFEFD3',
+        'on-tertiary-container': '#5B4300',
+        'positive': '#90BE6D',
+        'on-positive': '#1C2E0F',
+        'positive-container': '#EEF6E7',
+        'on-positive-container': '#264113',
+        'surface': '#FFFCF5',
+        'on-surface': '#30343B',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F7F3EA',
+        'surface-container': '#F3F0EA',
+        'surface-container-high': '#E5E2DC',
+        'on-surface-variant': '#5F5E59',
+        'outline': '#73777F',
+        'outline-variant': '#E5E2DC',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#410002',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'timer-mono': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'timer-mono-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col lg:flex-row">
+    <!-- Desktop Sidebar -->
+    <aside class="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 lg:min-h-screen bg-surface-container-lowest border-r border-outline-variant p-gutter-md justify-between">
+      <div class="flex flex-col gap-gutter-lg">
+        <div class="flex items-center gap-gutter-sm px-gutter-sm py-2">
+          <span class="inline-flex items-center justify-center w-9 h-9 rounded-md bg-primary-container text-on-primary-container">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;">wb_sunny</span>
+          </span>
+          <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Field Service</span>
+        </div>
+        <nav aria-label="Primary navigation">
+          <ul data-component-id="list-interactive" data-component-type="list" data-component-variant="interactive" class="flex flex-col gap-gutter-xs">
+            <li>
+              <a href="../home-dashboard/HomeDashboard.html" class="flex items-center gap-gutter-sm px-gutter-md py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low font-label text-label-lg">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+                <span data-design-text-token="label-lg">Home</span>
+              </a>
+            </li>
+            <li>
+              <a href="../ministry-details/MinistryDetails.html" class="flex items-center gap-gutter-sm px-gutter-md py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low font-label text-label-lg">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bar_chart</span>
+                <span data-design-text-token="label-lg">Details</span>
+              </a>
+            </li>
+            <li>
+              <a href="../calendar/Calendar.html" class="flex items-center gap-gutter-sm px-gutter-md py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low font-label text-label-lg">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_month</span>
+                <span data-design-text-token="label-lg">Calendar</span>
+              </a>
+            </li>
+            <li>
+              <a href="BibleStudents.html" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-md py-2.5 rounded-md bg-primary-container text-on-primary-container font-label text-label-lg">
+                <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">group</span>
+                <span data-design-text-token="label-lg">Students</span>
+              </a>
+            </li>
+            <li>
+              <a href="../settings/Settings.html" class="flex items-center gap-gutter-sm px-gutter-md py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low font-label text-label-lg">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+                <span data-design-text-token="label-lg">Settings</span>
+              </a>
+            </li>
+          </ul>
+        </nav>
+      </div>
+      <div class="px-gutter-sm py-2 rounded-md bg-surface-container-low">
+        <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Joy in Sharing</p>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col min-h-screen">
+      <main class="w-full max-w-3xl mx-auto px-page-margin pt-gutter-lg pb-24 lg:pb-gutter-xl flex flex-col gap-gutter-md">
+        <!-- Header -->
+        <header class="flex items-center justify-between gap-gutter-sm">
+          <div>
+            <h1 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Bible Students</h1>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">4 active Bible students</p>
+          </div>
+          <button type="button" id="add-student-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-gutter-md py-2 rounded-md bg-primary text-on-primary font-label text-label-lg shadow-sm hover:opacity-95">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
+            <span data-design-text-token="label-lg">Add Student</span>
+          </button>
+        </header>
+
+        <!-- Search Input -->
+        <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-gutter-xs w-full">
+          <span class="sr-only">Search Bible students</span>
+          <div class="relative flex items-center">
+            <span class="material-symbols-outlined text-on-surface-variant text-[20px] absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+            <input id="student-search" type="search" placeholder="Search Bible students" class="w-full min-h-[44px] pl-10 pr-gutter-md py-2 rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface font-body text-body-md placeholder:text-on-surface-variant focus:border-secondary focus:ring-1 focus:ring-secondary">
+          </div>
+        </label>
+
+        <!-- Clean List of Students -->
+        <ul id="student-list" data-component-id="list-two-line" data-component-type="list" data-component-variant="two-line" class="bg-surface-container-lowest border border-outline-variant rounded-lg divide-y divide-outline-variant shadow-sm">
+          <li class="student-item px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm" data-name="john">
+            <div class="flex flex-col gap-0.5">
+              <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">John</span>
+              <span class="font-body text-body-md text-on-surface-variant tabular-nums" data-design-text-token="body-md">6 studies recorded · Last: Dec 21 · 5:15 PM</span>
+              <span class="font-label text-label-sm text-secondary tabular-nums" data-design-text-token="label-sm">Next: Today 4:00 PM</span>
+            </div>
+            <span class="material-symbols-outlined text-on-surface-variant text-[20px]" aria-hidden="true">chevron_right</span>
+          </li>
+          <li class="student-item px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm" data-name="maria santos">
+            <div class="flex flex-col gap-0.5">
+              <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Maria Santos</span>
+              <span class="font-body text-body-md text-on-surface-variant tabular-nums" data-design-text-token="body-md">4 studies recorded · Last: Dec 19 · 11:30 AM</span>
+              <span class="font-label text-label-sm text-secondary tabular-nums" data-design-text-token="label-sm">Next: Thu, Dec 31 · 10:00 AM</span>
+            </div>
+            <span class="material-symbols-outlined text-on-surface-variant text-[20px]" aria-hidden="true">chevron_right</span>
+          </li>
+          <li class="student-item px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm" data-name="david chen">
+            <div class="flex flex-col gap-0.5">
+              <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">David Chen</span>
+              <span class="font-body text-body-md text-on-surface-variant tabular-nums" data-design-text-token="body-md">3 studies recorded · Last: Dec 16 · 3:20 PM</span>
+              <span class="font-label text-label-sm text-secondary tabular-nums" data-design-text-token="label-sm">Next: Sat, Jan 2 · 2:00 PM</span>
+            </div>
+            <span class="material-symbols-outlined text-on-surface-variant text-[20px]" aria-hidden="true">chevron_right</span>
+          </li>
+          <li class="student-item px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm" data-name="elena novak">
+            <div class="flex flex-col gap-0.5">
+              <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Elena Novak</span>
+              <span class="font-body text-body-md text-on-surface-variant tabular-nums" data-design-text-token="body-md">2 studies recorded · Last: Dec 12 · 10:15 AM</span>
+            </div>
+            <span class="material-symbols-outlined text-on-surface-variant text-[20px]" aria-hidden="true">chevron_right</span>
+          </li>
+        </ul>
+      </main>
+    </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav aria-label="Bottom navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-surface-container-lowest border-t border-outline-variant px-gutter-sm py-1.5">
+      <ul class="grid grid-cols-5 items-center max-w-md mx-auto">
+        <li>
+          <a href="../home-dashboard/HomeDashboard.html" class="flex flex-col items-center justify-center min-h-[48px] gap-0.5 text-on-surface-variant hover:text-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+          </a>
+        </li>
+        <li>
+          <a href="../ministry-details/MinistryDetails.html" class="flex flex-col items-center justify-center min-h-[48px] gap-0.5 text-on-surface-variant hover:text-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bar_chart</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Details</span>
+          </a>
+        </li>
+        <li>
+          <a href="../calendar/Calendar.html" class="flex flex-col items-center justify-center min-h-[48px] gap-0.5 text-on-surface-variant hover:text-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_month</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Calendar</span>
+          </a>
+        </li>
+        <li>
+          <a href="BibleStudents.html" aria-current="page" class="flex flex-col items-center justify-center min-h-[48px] gap-0.5 text-on-primary-container">
+            <span class="px-3 py-0.5 rounded-full bg-primary-container">
+              <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">group</span>
+            </span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Students</span>
+          </a>
+        </li>
+        <li>
+          <a href="../settings/Settings.html" class="flex flex-col items-center justify-center min-h-[48px] gap-0.5 text-on-surface-variant hover:text-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Settings</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+  </div>
+
+  <!-- Add Bible Student Modal -->
+  <dialog id="add-student-dialog" data-component-id="modal-standard" data-component-type="modal" data-component-variant="standard" aria-labelledby="add-student-title" class="w-full max-w-md rounded-xl bg-surface-container-lowest border border-outline-variant p-gutter-lg shadow-lg backdrop:bg-on-surface/40">
+    <header class="flex items-start justify-between gap-gutter-sm mb-gutter-md">
+      <h2 id="add-student-title" class="font-title text-title-lg text-on-surface" data-design-text-token="title-lg">Add Bible Student</h2>
+      <button type="button" id="close-student-dialog" aria-label="Close dialog" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container-low text-on-surface-variant hover:bg-surface-container-high">
+        <span class="material-symbols-outlined text-[20px]">close</span>
+      </button>
+    </header>
+    <form class="flex flex-col gap-gutter-md">
+      <label class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Student name *</span>
+        <input type="text" required placeholder="e.g. Samuel" class="w-full min-h-[44px] px-gutter-md py-2 rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface font-body text-body-md focus:border-secondary focus:ring-1 focus:ring-secondary">
+      </label>
+      <label class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Contact information (optional)</span>
+        <input type="text" placeholder="Phone or email" class="w-full min-h-[44px] px-gutter-md py-2 rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface font-body text-body-md focus:border-secondary focus:ring-1 focus:ring-secondary">
+      </label>
+      <label class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Address / location (optional)</span>
+        <input type="text" placeholder="Neighborhood or street" class="w-full min-h-[44px] px-gutter-md py-2 rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface font-body text-body-md focus:border-secondary focus:ring-1 focus:ring-secondary">
+      </label>
+      <label class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Notes (optional)</span>
+        <textarea rows="2" placeholder="Current publication or lesson" class="w-full px-gutter-md py-2 rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface font-body text-body-md focus:border-secondary focus:ring-1 focus:ring-secondary"></textarea>
+      </label>
+      <button type="button" id="save-student-btn" class="w-full min-h-[48px] px-gutter-lg py-2.5 rounded-md bg-primary text-on-primary font-label text-label-lg mt-1">
+        <span data-design-text-token="label-lg">Save Student</span>
+      </button>
+    </form>
+  </dialog>
+
+  <script>
+    (function () {
+      const search = document.getElementById('student-search');
+      const items = document.querySelectorAll('.student-item');
+      if (search) {
+        search.addEventListener('input', (e) => {
+          const q = e.target.value.trim().toLowerCase();
+          items.forEach(item => {
+            const name = item.getAttribute('data-name') || '';
+            item.hidden = q.length > 0 && !name.includes(q);
+          });
+        });
+      }
+
+      const dialog = document.getElementById('add-student-dialog');
+      const openBtn = document.getElementById('add-student-btn');
+      const closeBtn = document.getElementById('close-student-dialog');
+      const saveBtn = document.getElementById('save-student-btn');
+      if (openBtn && dialog) openBtn.addEventListener('click', () => dialog.showModal());
+      if (closeBtn && dialog) closeBtn.addEventListener('click', () => dialog.close());
+      if (saveBtn && dialog) saveBtn.addEventListener('click', () => dialog.close());
+    })();
+  </script>
+
+
+</body></html>

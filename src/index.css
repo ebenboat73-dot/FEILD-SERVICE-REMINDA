@@ -1,0 +1,139 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #F9844A;
+  --color-on-primary: #351000;
+  --color-primary-container: #FFEDE6;
+  --color-on-primary-container: #7B2F00;
+
+  --color-secondary: #277C78;
+  --color-on-secondary: #FFFFFF;
+  --color-secondary-container: #E4F2F1;
+  --color-on-secondary-container: #003735;
+
+  --color-tertiary: #F9C74F;
+  --color-on-tertiary: #251A00;
+  --color-tertiary-container: #FFEFD3;
+  --color-on-tertiary-container: #5B4300;
+
+  --color-positive: #90BE6D;
+  --color-on-positive: #1C2E0F;
+  --color-positive-container: #EEF6E7;
+  --color-on-positive-container: #264113;
+
+  --color-surface: #FFFCF5;
+  --color-on-surface: #30343B;
+  --color-surface-container-lowest: #FFFFFF;
+  --color-surface-container-low: #F7F3EA;
+  --color-surface-container: #F3F0EA;
+  --color-surface-container-high: #E5E2DC;
+  --color-on-surface-variant: #5F5E59;
+
+  --color-outline: #73777F;
+  --color-outline-variant: #E5E2DC;
+
+  --color-error: #BA1A1A;
+  --color-on-error: #FFFFFF;
+  --color-error-container: #FFDAD6;
+  --color-on-error-container: #410002;
+
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 24px;
+  --spacing-page-margin: 20px;
+
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-headline: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-title: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-label: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Source Code Pro", ui-monospace, SFMono-Regular, monospace;
+
+  --text-display-lg: 40px;
+  --text-display-lg--line-height: 48px;
+  --text-display-lg--letter-spacing: -0.5px;
+
+  --text-display-lg-mobile: 32px;
+  --text-display-lg-mobile--line-height: 38px;
+  --text-display-lg-mobile--letter-spacing: -0.25px;
+
+  --text-headline-lg: 28px;
+  --text-headline-lg--line-height: 36px;
+  --text-headline-lg--letter-spacing: -0.25px;
+
+  --text-headline-md: 22px;
+  --text-headline-md--line-height: 28px;
+
+  --text-title-lg: 18px;
+  --text-title-lg--line-height: 24px;
+
+  --text-title-md: 16px;
+  --text-title-md--line-height: 22px;
+
+  --text-body-lg: 16px;
+  --text-body-lg--line-height: 24px;
+
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 20px;
+  --text-label-lg--letter-spacing: 0.1px;
+
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-label-md--letter-spacing: 0.2px;
+
+  --text-label-sm: 12px;
+  --text-label-sm--line-height: 14px;
+  --text-label-sm--letter-spacing: 0.2px;
+
+  --text-timer-mono: 44px;
+  --text-timer-mono--line-height: 52px;
+  --text-timer-mono--letter-spacing: -0.5px;
+
+  --text-timer-mono-mobile: 32px;
+  --text-timer-mono-mobile--line-height: 38px;
+  --text-timer-mono-mobile--letter-spacing: -0.25px;
+}
+
+@layer base {
+  html {
+    background-color: #FFFCF5;
+    color: #30343B;
+    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea {
+    &:focus-visible {
+      outline: 2px solid #277C78;
+      outline-offset: 2px;
+    }
+  }
+}
+
+/* Custom warm checkbox styling */
+input[type="checkbox"].fs-checkbox {
+  accent-color: #277C78;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

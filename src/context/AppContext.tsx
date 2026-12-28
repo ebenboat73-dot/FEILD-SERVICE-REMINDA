@@ -1,0 +1,781 @@
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  ActiveTimerState,
+  AppBackupData,
+  AppView,
+  BibleStudent,
+  FeedbackEntry,
+  MinistryRecord,
+  ScheduledActivity,
+  SubmittedReport,
+  UserPreferences,
+} from '../types';
+import {
+  createDefaultPreferences,
+  EMPTY_ACTIVITIES,
+  EMPTY_RECORDS,
+  EMPTY_STUDENTS,
+} from '../data/seed';
+import {
+  formatTimestampLabel,
+  getActivityTimestampMs,
+  getCurrentMonthKey,
+  getTodayISO,
+} from '../utils/dateUtils';
+import { playReminderChime, showLocalNotification } from '../utils/alarm';
+import { idbGetState, idbSaveState } from '../db/indexedDb';
+
+const STORAGE_KEY = 'field-service-reminder-state-v3';
+const LEGACY_KEYS = ['field-service-reminder-state-v1', 'field-service-reminder-state-v2'];
+
+interface StoredState {
+  records: MinistryRecord[];
+  students: BibleStudent[];
+  activities: ScheduledActivity[];
+  preferences: UserPreferences;
+  submittedReports: Record<string, SubmittedReport>;
+  timer: ActiveTimerState;
+  feedback: FeedbackEntry[];
+}
+
+const DEFAULT_TIMER: ActiveTimerState = {
+  isActive: false,
+  isPaused: false,
+  plannedDurationMinutes: 120,
+  elapsedBeforePauseSeconds: 0,
+  startedAtMs: null,
+  alertDismissedForMinutes: null,
+};
+
+function createEmptyState(): StoredState {
+  return {
+    records: EMPTY_RECORDS,
+    students: EMPTY_STUDENTS,
+    activities: EMPTY_ACTIVITIES,
+    preferences: createDefaultPreferences(),
+    submittedReports: {},
+    timer: DEFAULT_TIMER,
+    feedback: [],
+  };
+}
+
+function normalizeState(parsed: Partial<StoredState>): StoredState | null {
+  if (
+    !Array.isArray(parsed.records) ||
+    !Array.isArray(parsed.students) ||
+    !Array.isArray(parsed.activities) ||
+    !parsed.preferences
+  ) {
+    return null;
+  }
+  const defaults = createDefaultPreferences();
+  const rawPioneer = parsed.preferences.pioneerCategory as string | undefined;
+  const migratedPioneer =
+    rawPioneer === 'Special' ? 'Special (130 hrs)' : parsed.preferences.pioneerCategory;
+
+  return {
+    records: parsed.records,
+    students: parsed.students.map((s) => ({
+      ...s,
+      dateAdded: s.dateAdded ?? getTodayISO(),
+      archived: Boolean(s.archived),
+      studyHistory: Array.isArray(s.studyHistory) ? s.studyHistory : [],
+    })),
+    activities: parsed.activities,
+    preferences: {
+      ...defaults,
+      ...parsed.preferences,
+      pioneerCategory: migratedPioneer ?? defaults.pioneerCategory,
+      goalPeriod: parsed.preferences.goalPeriod ?? defaults.goalPeriod,
+      carryForwardUnaccomplished:
+        parsed.preferences.carryForwardUnaccomplished ?? defaults.carryForwardUnaccomplished,
+      customMonthlyGoal: Number(parsed.preferences.customMonthlyGoal ?? 0),
+      customYearlyGoal: Number(parsed.preferences.customYearlyGoal ?? 0),
+      trackingStartMonth: parsed.preferences.trackingStartMonth ?? getCurrentMonthKey(),
+      notifications: {
+        ...defaults.notifications,
+        ...(parsed.preferences.notifications || {}),
+      },
+    },
+    submittedReports:
+      parsed.submittedReports && typeof parsed.submittedReports === 'object'
+        ? parsed.submittedReports
+        : {},
+    timer: parsed.timer ? { ...DEFAULT_TIMER, ...parsed.timer } : DEFAULT_TIMER,
+    feedback: Array.isArray(parsed.feedback) ? parsed.feedback : [],
+  };
+}
+
+function loadSyncFallback(): StoredState {
+  try {
+    for (const oldKey of LEGACY_KEYS) {
+      localStorage.removeItem(oldKey);
+    }
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const normalized = normalizeState(JSON.parse(raw) as Partial<StoredState>);
+      if (normalized) return normalized;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return createEmptyState();
+}
+
+interface AppContextValue {
+  view: AppView;
+  setView: (view: AppView) => void;
+  selectedCalendarDate: string;
+  setSelectedCalendarDate: (date: string) => void;
+  navigateToCalendarDate: (date: string) => void;
+  focusedStudentId: string | null;
+  setFocusedStudentId: (id: string | null) => void;
+  openStudentProfile: (id: string) => void;
+
+  reportModalMonthKey: string | null;
+  openSendReport: (monthKey?: string) => void;
+  closeSendReport: () => void;
+
+  records: MinistryRecord[];
+  addRecord: (record: Omit<MinistryRecord, 'id' | 'createdAt' | 'updatedAt'>) => MinistryRecord;
+  updateRecord: (id: string, patch: Partial<Omit<MinistryRecord, 'id' | 'createdAt'>>) => void;
+  deleteRecord: (id: string) => void;
+
+  students: BibleStudent[];
+  addStudent: (
+    student: Omit<BibleStudent, 'id' | 'studiesRecorded' | 'dateAdded' | 'studyHistory' | 'archived'>
+  ) => BibleStudent;
+  updateStudent: (id: string, patch: Partial<Omit<BibleStudent, 'id'>>) => void;
+  toggleArchiveStudent: (id: string) => void;
+  deleteStudent: (id: string) => void;
+  logStudentStudy: (id: string, alsoLogRecord: boolean, notes?: string) => void;
+  recordStudiesForStudents: (studentIds: string[], date: string, notes?: string) => void;
+
+  activities: ScheduledActivity[];
+  addActivity: (activity: Omit<ScheduledActivity, 'id'>) => ScheduledActivity;
+  updateActivity: (id: string, patch: Partial<Omit<ScheduledActivity, 'id'>>) => void;
+  toggleActivityCompleted: (id: string) => void;
+  deleteActivity: (id: string) => void;
+  clearCompletedActivities: (dateOnly?: string) => void;
+
+  dueActivityReminder: ScheduledActivity | null;
+  dismissActivityReminder: () => void;
+  snoozeActivityReminder: (id: string, minutes: number) => void;
+  triggerTestReminder: () => void;
+
+  preferences: UserPreferences;
+  updatePreferences: (patch: Partial<UserPreferences>) => void;
+  updateNotifications: (patch: Partial<UserPreferences['notifications']>) => void;
+  dismissReminder: (monthKey: string) => void;
+
+  submittedReports: Record<string, SubmittedReport>;
+  markReportSubmitted: (report: Omit<SubmittedReport, 'sentAt'>) => void;
+
+  timer: ActiveTimerState;
+  getElapsedSeconds: () => number;
+  startTimer: (plannedDurationMinutes: number) => void;
+  pauseTimer: () => void;
+  resumeTimer: () => void;
+  extendTimer: (extraMinutes: number) => void;
+  dismissTimerAlert: () => void;
+  stopTimer: () => number;
+
+  feedback: FeedbackEntry[];
+  submitFeedback: (entry: Omit<FeedbackEntry, 'id' | 'createdAt'>) => void;
+
+  exportBackup: () => void;
+  validateBackupJson: (jsonText: string) => { ok: boolean; data?: AppBackupData; message: string };
+  applyBackupData: (data: AppBackupData) => void;
+  clearAllData: () => void;
+
+  toastMessage: string | null;
+  showToast: (msg: string) => void;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [initial] = useState<StoredState>(() => loadSyncFallback());
+  const [idbHydrated, setIdbHydrated] = useState(false);
+
+  const [view, setView] = useState<AppView>('home');
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState<string>(() => getTodayISO());
+  const [focusedStudentId, setFocusedStudentId] = useState<string | null>(null);
+  const [reportModalMonthKey, setReportModalMonthKey] = useState<string | null>(null);
+
+  const [records, setRecords] = useState<MinistryRecord[]>(initial.records);
+  const [students, setStudents] = useState<BibleStudent[]>(initial.students);
+  const [activities, setActivities] = useState<ScheduledActivity[]>(initial.activities);
+  const [preferences, setPreferences] = useState<UserPreferences>(initial.preferences);
+  const [submittedReports, setSubmittedReports] = useState<Record<string, SubmittedReport>>(
+    initial.submittedReports
+  );
+  const [timer, setTimer] = useState<ActiveTimerState>(initial.timer);
+  const [feedback, setFeedback] = useState<FeedbackEntry[]>(initial.feedback);
+
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [dueActivityReminder, setDueActivityReminder] = useState<ScheduledActivity | null>(null);
+  const [firedReminderIds, setFiredReminderIds] = useState<Record<string, boolean>>({});
+  const [snoozedUntilMs, setSnoozedUntilMs] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    let active = true;
+    idbGetState<Partial<StoredState>>().then((stored) => {
+      if (!active) return;
+      if (stored) {
+        const normalized = normalizeState(stored);
+        if (normalized) {
+          setRecords(normalized.records);
+          setStudents(normalized.students);
+          setActivities(normalized.activities);
+          setPreferences(normalized.preferences);
+          setSubmittedReports(normalized.submittedReports);
+          setTimer(normalized.timer);
+          setFeedback(normalized.feedback);
+        }
+      }
+      setIdbHydrated(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!idbHydrated) return;
+    const payload: StoredState = {
+      records,
+      students,
+      activities,
+      preferences,
+      submittedReports,
+      timer,
+      feedback,
+    };
+    void idbSaveState(payload);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [records, students, activities, preferences, submittedReports, timer, feedback, idbHydrated]);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const id = window.setTimeout(() => setToastMessage(null), 3200);
+    return () => window.clearTimeout(id);
+  }, [toastMessage]);
+
+  const navigateToCalendarDate = useCallback((date: string) => {
+    setSelectedCalendarDate(date);
+    setView('calendar');
+  }, []);
+
+  const openStudentProfile = useCallback((id: string) => {
+    setFocusedStudentId(id);
+    setView('students');
+  }, []);
+
+  const openSendReport = useCallback((monthKey?: string) => {
+    setReportModalMonthKey(monthKey ?? getCurrentMonthKey());
+  }, []);
+
+  const closeSendReport = useCallback(() => {
+    setReportModalMonthKey(null);
+  }, []);
+
+  const addRecord = useCallback(
+    (input: Omit<MinistryRecord, 'id' | 'createdAt' | 'updatedAt'>): MinistryRecord => {
+      const now = new Date().toISOString();
+      const created: MinistryRecord = {
+        ...input,
+        id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: now,
+        updatedAt: now,
+      };
+      setRecords((prev) => [created, ...prev]);
+      const recMonth = input.date.slice(0, 7);
+      setPreferences((prev) =>
+        recMonth < prev.trackingStartMonth ? { ...prev, trackingStartMonth: recMonth } : prev
+      );
+      return created;
+    },
+    []
+  );
+
+  const updateRecord = useCallback(
+    (id: string, patch: Partial<Omit<MinistryRecord, 'id' | 'createdAt'>>) => {
+      const now = new Date().toISOString();
+      setRecords((prev) =>
+        prev.map((rec) => (rec.id === id ? { ...rec, ...patch, updatedAt: now } : rec))
+      );
+    },
+    []
+  );
+
+  const deleteRecord = useCallback((id: string) => {
+    setRecords((prev) => prev.filter((rec) => rec.id !== id));
+  }, []);
+
+  const addStudent = useCallback(
+    (
+      input: Omit<BibleStudent, 'id' | 'studiesRecorded' | 'dateAdded' | 'studyHistory' | 'archived'>
+    ): BibleStudent => {
+      const created: BibleStudent = {
+        ...input,
+        id: `stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        dateAdded: getTodayISO(),
+        archived: false,
+        studiesRecorded: 0,
+        studyHistory: [],
+      };
+      setStudents((prev) => [created, ...prev]);
+      return created;
+    },
+    []
+  );
+
+  const updateStudent = useCallback((id: string, patch: Partial<Omit<BibleStudent, 'id'>>) => {
+    setStudents((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  }, []);
+
+  const toggleArchiveStudent = useCallback((id: string) => {
+    setStudents((prev) =>
+      prev.map((s) => (s.id === id ? { ...s, archived: !s.archived } : s))
+    );
+  }, []);
+
+  const deleteStudent = useCallback((id: string) => {
+    setStudents((prev) => prev.filter((s) => s.id !== id));
+  }, []);
+
+  const recordStudiesForStudents = useCallback(
+    (studentIds: string[], date: string, notes?: string) => {
+      if (studentIds.length === 0) return;
+      const nowIso = new Date().toISOString();
+      const currentYear = String(new Date().getFullYear());
+      const timeLabel = formatTimestampLabel(nowIso).replace(`, ${currentYear}`, '');
+      setStudents((prev) =>
+        prev.map((s) => {
+          if (!studentIds.includes(s.id)) return s;
+          return {
+            ...s,
+            studiesRecorded: s.studiesRecorded + 1,
+            lastStudyLabel: timeLabel,
+            studyHistory: [
+              {
+                id: `sh-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                date,
+                label: timeLabel,
+                notes: notes?.trim() || undefined,
+              },
+              ...s.studyHistory,
+            ],
+          };
+        })
+      );
+    },
+    []
+  );
+
+  const logStudentStudy = useCallback(
+    (id: string, alsoLogRecord: boolean, notes?: string) => {
+      const today = getTodayISO();
+      recordStudiesForStudents([id], today, notes);
+      if (alsoLogRecord) {
+        const studentName = students.find((s) => s.id === id)?.name ?? 'Bible student';
+        addRecord({
+          date: today,
+          durationMinutes: 60,
+          initialCalls: 0,
+          returnVisits: 0,
+          bibleStudies: 1,
+          studentIds: [id],
+          notes: notes?.trim() || `Bible study with ${studentName}.`,
+        });
+      }
+    },
+    [students, recordStudiesForStudents, addRecord]
+  );
+
+  const addActivity = useCallback((input: Omit<ScheduledActivity, 'id'>): ScheduledActivity => {
+    const created: ScheduledActivity = {
+      ...input,
+      id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    };
+    setActivities((prev) => [...prev, created]);
+    return created;
+  }, []);
+
+  const updateActivity = useCallback(
+    (id: string, patch: Partial<Omit<ScheduledActivity, 'id'>>) => {
+      setActivities((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+    },
+    []
+  );
+
+  const toggleActivityCompleted = useCallback((id: string) => {
+    setActivities((prev) =>
+      prev.map((a) => (a.id === id ? { ...a, completed: !a.completed } : a))
+    );
+  }, []);
+
+  const deleteActivity = useCallback((id: string) => {
+    setActivities((prev) => prev.filter((a) => a.id !== id));
+    setDueActivityReminder((prev) => (prev?.id === id ? null : prev));
+  }, []);
+
+  const clearCompletedActivities = useCallback((dateOnly?: string) => {
+    setActivities((prev) =>
+      prev.filter((a) => {
+        if (!a.completed) return true;
+        if (dateOnly && a.date !== dateOnly) return true;
+        return false;
+      })
+    );
+  }, []);
+
+  const dismissActivityReminder = useCallback(() => {
+    setDueActivityReminder(null);
+  }, []);
+
+  const snoozeActivityReminder = useCallback((id: string, minutes: number) => {
+    setDueActivityReminder(null);
+    if (id.startsWith('test-')) {
+      showToast(`Snoozed for ${minutes} min.`);
+      return;
+    }
+    setSnoozedUntilMs((prev) => ({
+      ...prev,
+      [id]: Date.now() + minutes * 60 * 1000,
+    }));
+    setFiredReminderIds((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    showToast(`Reminder snoozed for ${minutes} minutes.`);
+  }, [showToast]);
+
+  const triggerTestReminder = useCallback(() => {
+    const sample: ScheduledActivity = {
+      id: `test-${Date.now()}`,
+      date: getTodayISO(),
+      time: 'Now',
+      title: 'Planned Field Ministry Reminder',
+      type: 'ministry',
+      reminderMinutes: preferences.notifications.defaultReminderMinutes,
+      completed: false,
+    };
+    setDueActivityReminder(sample);
+    playReminderChime();
+    showLocalNotification(sample.title, 'Your scheduled activity reminder is working.');
+  }, [preferences.notifications.defaultReminderMinutes]);
+
+  // Real-time planned activity reminder checker
+  useEffect(() => {
+    const checkReminders = () => {
+      if (dueActivityReminder) return;
+      const now = Date.now();
+      for (const act of activities) {
+        if (act.completed) continue;
+        if (act.type === 'ministry' && !preferences.notifications.ministryReminders) continue;
+        if (act.type === 'study' && !preferences.notifications.bibleStudyReminders) continue;
+
+        const snoozeUntil = snoozedUntilMs[act.id];
+        if (snoozeUntil && now < snoozeUntil) continue;
+        if (!snoozeUntil && firedReminderIds[act.id]) continue;
+
+        const activityMs = getActivityTimestampMs(act.date, act.time);
+        if (!activityMs) continue;
+
+        const leadMs = (act.reminderMinutes ?? preferences.notifications.defaultReminderMinutes) * 60 * 1000;
+        const triggerMs = snoozeUntil ?? activityMs - leadMs;
+        const expireMs = activityMs + 2 * 60 * 60 * 1000; // still surface up to 2 hrs after start
+
+        if (now >= triggerMs && now <= expireMs) {
+          setFiredReminderIds((prev) => ({ ...prev, [act.id]: true }));
+          if (snoozeUntil) {
+            setSnoozedUntilMs((prev) => {
+              const next = { ...prev };
+              delete next[act.id];
+              return next;
+            });
+          }
+          setDueActivityReminder(act);
+          playReminderChime();
+          showLocalNotification(
+            act.title,
+            `${act.date === getTodayISO() ? 'Today' : act.date} at ${act.time}${act.location ? ` · ${act.location}` : ''}`
+          );
+          break;
+        }
+      }
+    };
+
+    checkReminders();
+    const id = window.setInterval(checkReminders, 15000);
+    return () => window.clearInterval(id);
+  }, [
+    activities,
+    dueActivityReminder,
+    firedReminderIds,
+    snoozedUntilMs,
+    preferences.notifications.ministryReminders,
+    preferences.notifications.bibleStudyReminders,
+    preferences.notifications.defaultReminderMinutes,
+  ]);
+
+  const updatePreferences = useCallback((patch: Partial<UserPreferences>) => {
+    setPreferences((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const updateNotifications = useCallback(
+    (patch: Partial<UserPreferences['notifications']>) => {
+      setPreferences((prev) => ({
+        ...prev,
+        notifications: { ...prev.notifications, ...patch },
+      }));
+    },
+    []
+  );
+
+  const dismissReminder = useCallback((monthKey: string) => {
+    setPreferences((prev) => ({ ...prev, dismissedReminderMonth: monthKey }));
+  }, []);
+
+  const markReportSubmitted = useCallback(
+    (report: Omit<SubmittedReport, 'sentAt'>) => {
+      const entry: SubmittedReport = {
+        ...report,
+        sentAt: new Date().toISOString(),
+      };
+      setSubmittedReports((prev) => ({ ...prev, [report.monthKey]: entry }));
+      setPreferences((prev) => ({ ...prev, dismissedReminderMonth: report.monthKey }));
+      showToast(`Report for ${report.monthKey} marked as sent.`);
+    },
+    [showToast]
+  );
+
+  const getElapsedSeconds = useCallback(() => {
+    if (!timer.isActive) return 0;
+    if (timer.isPaused || !timer.startedAtMs) {
+      return timer.elapsedBeforePauseSeconds;
+    }
+    const delta = Math.floor((Date.now() - timer.startedAtMs) / 1000);
+    return timer.elapsedBeforePauseSeconds + Math.max(0, delta);
+  }, [timer]);
+
+  const startTimer = useCallback((plannedDurationMinutes: number) => {
+    setTimer({
+      isActive: true,
+      isPaused: false,
+      plannedDurationMinutes,
+      elapsedBeforePauseSeconds: 0,
+      startedAtMs: Date.now(),
+      alertDismissedForMinutes: null,
+    });
+    setView('timer');
+  }, []);
+
+  const pauseTimer = useCallback(() => {
+    setTimer((prev) => {
+      if (!prev.isActive || prev.isPaused) return prev;
+      const delta = prev.startedAtMs ? Math.floor((Date.now() - prev.startedAtMs) / 1000) : 0;
+      return {
+        ...prev,
+        isPaused: true,
+        elapsedBeforePauseSeconds: prev.elapsedBeforePauseSeconds + Math.max(0, delta),
+        startedAtMs: null,
+      };
+    });
+  }, []);
+
+  const resumeTimer = useCallback(() => {
+    setTimer((prev) => {
+      if (!prev.isActive || !prev.isPaused) return prev;
+      return {
+        ...prev,
+        isPaused: false,
+        startedAtMs: Date.now(),
+      };
+    });
+  }, []);
+
+  const extendTimer = useCallback((extraMinutes: number) => {
+    setTimer((prev) => ({
+      ...prev,
+      plannedDurationMinutes: prev.plannedDurationMinutes + extraMinutes,
+      alertDismissedForMinutes: null,
+    }));
+  }, []);
+
+  const dismissTimerAlert = useCallback(() => {
+    setTimer((prev) => ({
+      ...prev,
+      alertDismissedForMinutes: prev.plannedDurationMinutes,
+    }));
+  }, []);
+
+  const stopTimer = useCallback((): number => {
+    const elapsed = getElapsedSeconds();
+    setTimer(DEFAULT_TIMER);
+    return elapsed;
+  }, [getElapsedSeconds]);
+
+  const submitFeedback = useCallback((entry: Omit<FeedbackEntry, 'id' | 'createdAt'>) => {
+    const created: FeedbackEntry = {
+      ...entry,
+      id: `fb-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    setFeedback((prev) => [created, ...prev]);
+  }, []);
+
+  const exportBackup = useCallback(() => {
+    const payload: AppBackupData = {
+      version: 3,
+      exportedAt: new Date().toISOString(),
+      records,
+      students,
+      activities,
+      preferences,
+      submittedReports,
+      feedback,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `field-service-backup-${getTodayISO()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('Backup exported as JSON.');
+  }, [records, students, activities, preferences, submittedReports, feedback, showToast]);
+
+  const validateBackupJson = useCallback(
+    (jsonText: string): { ok: boolean; data?: AppBackupData; message: string } => {
+      try {
+        const parsed = JSON.parse(jsonText) as Partial<AppBackupData>;
+        const normalized = normalizeState(parsed);
+        if (!normalized) {
+          return { ok: false, message: 'This file does not match the Field Service backup format.' };
+        }
+        return {
+          ok: true,
+          data: {
+            version: parsed.version ?? 3,
+            exportedAt: parsed.exportedAt ?? new Date().toISOString(),
+            ...normalized,
+          },
+          message: `Ready to restore ${normalized.records.length} records, ${normalized.students.length} students, and ${normalized.activities.length} scheduled activities.`,
+        };
+      } catch {
+        return { ok: false, message: 'Could not parse JSON backup file.' };
+      }
+    },
+    []
+  );
+
+  const applyBackupData = useCallback(
+    (data: AppBackupData) => {
+      const normalized = normalizeState(data);
+      if (!normalized) return;
+      setRecords(normalized.records);
+      setStudents(normalized.students);
+      setActivities(normalized.activities);
+      setPreferences(normalized.preferences);
+      setSubmittedReports(normalized.submittedReports);
+      setFeedback(normalized.feedback);
+      showToast('Backup restored successfully.');
+    },
+    [showToast]
+  );
+
+  const clearAllData = useCallback(() => {
+    const empty = createEmptyState();
+    setRecords(empty.records);
+    setStudents(empty.students);
+    setActivities(empty.activities);
+    setPreferences(empty.preferences);
+    setSubmittedReports(empty.submittedReports);
+    setTimer(empty.timer);
+    setFeedback(empty.feedback);
+    showToast('All local data cleared.');
+  }, [showToast]);
+
+  return (
+    <AppContext.Provider
+      value={{
+        view,
+        setView,
+        selectedCalendarDate,
+        setSelectedCalendarDate,
+        navigateToCalendarDate,
+        focusedStudentId,
+        setFocusedStudentId,
+        openStudentProfile,
+        reportModalMonthKey,
+        openSendReport,
+        closeSendReport,
+        records,
+        addRecord,
+        updateRecord,
+        deleteRecord,
+        students,
+        addStudent,
+        updateStudent,
+        toggleArchiveStudent,
+        deleteStudent,
+        logStudentStudy,
+        recordStudiesForStudents,
+        activities,
+        addActivity,
+        updateActivity,
+        toggleActivityCompleted,
+        deleteActivity,
+        clearCompletedActivities,
+        dueActivityReminder,
+        dismissActivityReminder,
+        snoozeActivityReminder,
+        triggerTestReminder,
+        preferences,
+        updatePreferences,
+        updateNotifications,
+        dismissReminder,
+        submittedReports,
+        markReportSubmitted,
+        timer,
+        getElapsedSeconds,
+        startTimer,
+        pauseTimer,
+        resumeTimer,
+        extendTimer,
+        dismissTimerAlert,
+        stopTimer,
+        feedback,
+        submitFeedback,
+        exportBackup,
+        validateBackupJson,
+        applyBackupData,
+        clearAllData,
+        toastMessage,
+        showToast,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+};
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used inside AppProvider');
+  return ctx;
+}
