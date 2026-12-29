@@ -7,13 +7,17 @@ import {
   Download,
   Lightbulb,
   MessageSquareHeart,
+  Music,
   Send,
+  Square,
   Star,
   Trash2,
   Upload,
+  Volume2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
+  AlarmToneId,
   AppBackupData,
   GoalPeriod,
   PioneerCategory,
@@ -23,7 +27,12 @@ import {
   SpecialArrangement,
 } from '../types';
 import { getCategoryLabel, getCurrentMonthKey } from '../utils/dateUtils';
-import { requestNotificationPermission } from '../utils/alarm';
+import {
+  ALARM_TONE_OPTIONS,
+  previewAlarmTone,
+  requestNotificationPermission,
+  stopAlarmSound,
+} from '../utils/alarm';
 import { Modal } from './Modal';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -48,11 +57,15 @@ export const SettingsView: React.FC = () => {
     applyBackupData,
     clearAllData,
     triggerTestReminder,
+    saveCustomAlarmTone,
+    clearCustomAlarmTone,
     submitFeedback,
     showToast,
   } = useApp();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const toneInputRef = useRef<HTMLInputElement | null>(null);
+  const [isPreviewingTone, setIsPreviewingTone] = useState(false);
   const [pendingBackup, setPendingBackup] = useState<{
     data: AppBackupData;
     summary: string;
@@ -67,6 +80,27 @@ export const SettingsView: React.FC = () => {
   const [feedbackModal, setFeedbackModal] = useState<FeedbackKind | null>(null);
   const [rating, setRating] = useState(5);
   const [feedbackText, setFeedbackText] = useState('');
+
+  const selectedTone: AlarmToneId = preferences.notifications.alarmTone ?? 'bell';
+  const alarmVolume = preferences.notifications.alarmVolume ?? 90;
+  const customToneName = preferences.notifications.customToneName ?? null;
+
+  const handleToneFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await saveCustomAlarmTone(file);
+  };
+
+  const handlePreviewToggle = () => {
+    if (isPreviewingTone) {
+      stopAlarmSound();
+      setIsPreviewingTone(false);
+      return;
+    }
+    setIsPreviewingTone(true);
+    previewAlarmTone(selectedTone, alarmVolume, () => setIsPreviewingTone(false));
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -440,6 +474,113 @@ export const SettingsView: React.FC = () => {
               <option value={30}>30 min before</option>
               <option value={60}>1 hour before</option>
             </select>
+          </li>
+          <li className="px-gutter-md py-3.5 flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Music className="w-4 h-4 text-secondary shrink-0" />
+                <span className="font-body text-body-md text-on-surface">Alarm tone</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={selectedTone}
+                  onChange={(e) => {
+                    const nextTone = e.target.value as AlarmToneId;
+                    stopAlarmSound();
+                    setIsPreviewingTone(false);
+                    updateNotifications({ alarmTone: nextTone });
+                  }}
+                  aria-label="Alarm tone"
+                  className="rounded-md border border-outline-variant bg-surface-container-low text-on-surface font-label text-label-md py-1 pl-2.5 pr-6 max-w-[190px]"
+                >
+                  {ALARM_TONE_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                  {customToneName && (
+                    <option value="custom">Device: {customToneName}</option>
+                  )}
+                </select>
+                <button
+                  type="button"
+                  onClick={handlePreviewToggle}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-secondary-container text-on-secondary-container font-label text-label-sm hover:opacity-90 transition-opacity shrink-0"
+                >
+                  {isPreviewingTone ? (
+                    <>
+                      <Square className="w-3 h-3 fill-current" />
+                      <span>Stop</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="w-3.5 h-3.5" />
+                      <span>Test</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Volume slider */}
+            <label className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between">
+                <span className="font-label text-label-sm text-on-surface-variant">
+                  Alarm volume
+                </span>
+                <span className="font-label text-label-sm text-on-surface tabular-nums">
+                  {alarmVolume}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={alarmVolume}
+                onChange={(e) =>
+                  updateNotifications({ alarmVolume: Number(e.target.value) })
+                }
+                aria-label="Alarm volume"
+                className="w-full accent-secondary cursor-pointer"
+              />
+            </label>
+
+            {/* Choose audio file from device */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => toneInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-outline-variant bg-surface-container-low text-on-surface font-label text-label-sm hover:bg-surface-container transition-colors"
+              >
+                <Upload className="w-3.5 h-3.5 text-secondary" />
+                <span>
+                  {customToneName ? 'Change device tone' : 'Choose audio from device'}
+                </span>
+              </button>
+              {customToneName && (
+                <button
+                  type="button"
+                  onClick={() => void clearCustomAlarmTone()}
+                  className="font-label text-label-sm text-error hover:underline"
+                >
+                  Remove custom tone
+                </button>
+              )}
+              <input
+                ref={toneInputRef}
+                type="file"
+                accept="audio/*,.mp3,.wav,.m4a,.ogg"
+                className="hidden"
+                onChange={(e) => void handleToneFileChange(e)}
+              />
+            </div>
+
+            <p className="font-label text-label-sm text-on-surface-variant">
+              Browsers cannot open the phone&apos;s locked built-in ringtone list directly, so you
+              can pick one of the loud tones above or choose any audio/ringtone file saved on your
+              device. Make sure your device media volume is turned up.
+            </p>
           </li>
         </ul>
       </section>

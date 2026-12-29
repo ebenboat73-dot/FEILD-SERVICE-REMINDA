@@ -555,3 +555,53 @@ export function getBibleStudyStatsForRecords(
     studentStats,
   };
 }
+
+/**
+ * Returns the Set of student IDs who have at least one study/visit recorded
+ * in the specified month (YYYY-MM), checking both ministry records and student history.
+ */
+export function getVisitedStudentIdsForMonth(
+  students: { id: string; studyHistory?: { date: string }[] }[],
+  records: MinistryRecord[],
+  monthKey: string
+): Set<string> {
+  const visited = new Set<string>();
+  for (const rec of records) {
+    if (!rec.date.startsWith(monthKey)) continue;
+    for (const id of rec.studentIds ?? []) {
+      visited.add(id);
+    }
+  }
+  for (const student of students) {
+    if (!student.studyHistory) continue;
+    for (const entry of student.studyHistory) {
+      if (entry.date.startsWith(monthKey)) {
+        visited.add(student.id);
+        break;
+      }
+    }
+  }
+  return visited;
+}
+
+/**
+ * Returns active (non-archived) Bible students who have not yet been visited in monthKey.
+ */
+export function getUnvisitedStudentsForMonth<
+  T extends { id: string; name: string; archived?: boolean; studyHistory?: { date: string }[] }
+>(students: T[], records: MinistryRecord[], monthKey: string): T[] {
+  const visited = getVisitedStudentIdsForMonth(students, records, monthKey);
+  return students
+    .filter((s) => !s.archived && !visited.has(s.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Returns the last ISO date (YYYY-MM-DD) of a given month (YYYY-MM).
+ */
+export function getLastDayOfMonthISO(monthKey: string): string {
+  const { year, monthIndex } = parseMonthKey(monthKey);
+  const lastDay = new Date(year, monthIndex + 1, 0).getDate();
+  return toISODate(year, monthIndex, lastDay);
+}
+

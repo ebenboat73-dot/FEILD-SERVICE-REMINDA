@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   BellRing,
+  CalendarPlus,
   CheckCircle2,
   ChevronRight,
   History,
@@ -22,17 +23,22 @@ import {
   formatMonthShortYear,
   formatRelativeDayLabel,
   formatReminderLabel,
+  formatShortDateYear,
   formatTimerHMS,
   getBibleStudyStatsForRecords,
   getCategoryGoals,
   getCategoryLabel,
   getCurrentMonthKey,
   getDueReportReminder,
+  getLastDayOfMonthISO,
   getMonthKeysInRange,
   getMonthShortName,
   getServiceYearInfo,
   getTodayISO,
+  getUnvisitedStudentsForMonth,
+  parseISODate,
   shiftMonthKey,
+  timeInputToDisplay,
 } from '../utils/dateUtils';
 import { Modal } from './Modal';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -66,16 +72,21 @@ export const HomeDashboard: React.FC = () => {
     records,
     students,
     activities,
+    addActivity,
+    updateStudent,
     preferences,
     updatePreferences,
     submittedReports,
     setView,
     navigateToCalendarDate,
+    openDetailsBibleStudents,
     openSendReport,
     dismissReminder,
+    dismissUnvisitedReminder,
     timer,
     getElapsedSeconds,
     startTimer,
+    showToast,
   } = useApp();
 
   const todayIso = getTodayISO();
@@ -89,6 +100,10 @@ export const HomeDashboard: React.FC = () => {
   const [selectedPointIdx, setSelectedPointIdx] = useState<number>(4);
   const [timerSetupOpen, setTimerSetupOpen] = useState(false);
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [unvisitedModalOpen, setUnvisitedModalOpen] = useState(false);
+  const [quickSchedStudentId, setQuickSchedStudentId] = useState<string | null>(null);
+  const [quickSchedDate, setQuickSchedDate] = useState<string>(todayIso);
+  const [quickSchedTime, setQuickSchedTime] = useState<string>('16:00');
   const [plannedMinutes, setPlannedMinutes] = useState<number>(120);
 
   const categoryLabel = getCategoryLabel(preferences);
@@ -254,6 +269,38 @@ export const HomeDashboard: React.FC = () => {
   const currentMonthReportSent = Boolean(submittedReports[currentMonthKey]);
   const activeIdx = Math.min(selectedPointIdx, chartData.labels.length - 1);
 
+  // Post-20th unvisited Bible students reminder
+  const dayOfMonth = parseISODate(todayIso).getDate();
+  const lastDayOfMonth = getLastDayOfMonthISO(currentMonthKey);
+  const unvisitedStudents = useMemo(
+    () => getUnvisitedStudentsForMonth(students, records, currentMonthKey),
+    [students, records, currentMonthKey]
+  );
+  const showUnvisitedBanner =
+    preferences.notifications.bibleStudyReminders &&
+    dayOfMonth > 20 &&
+    unvisitedStudents.length > 0 &&
+    preferences.dismissedUnvisitedReminderMonth !== currentMonthKey;
+
+  const handleQuickScheduleVisit = (studentId: string, studentName: string, location: string) => {
+    const displayTime = timeInputToDisplay(quickSchedTime);
+    addActivity({
+      date: quickSchedDate,
+      time: displayTime,
+      title: `Bible Study with ${studentName}`,
+      type: 'study',
+      studentId,
+      location: location || undefined,
+      reminderMinutes: preferences.notifications.defaultReminderMinutes,
+      completed: false,
+    });
+    updateStudent(studentId, {
+      nextStudyLabel: `${quickSchedDate === todayIso ? 'Today' : quickSchedDate} · ${displayTime}`,
+    });
+    setQuickSchedStudentId(null);
+    showToast(`Visit scheduled with ${studentName}.`);
+  };
+
   return (
     <>
       {/* Header */}
@@ -347,6 +394,64 @@ export const HomeDashboard: React.FC = () => {
         </article>
       )}
 
+      {/* Post-20th Unvisited Bible Students Reminder */}
+      {showUnvisitedBanner && (
+        <article className="bg-error-container/50 border border-error/30 rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+          <div className="flex items-start justify-between gap-gutter-sm">
+            <div className="flex items-start gap-gutter-sm min-w-0">
+              <BellRing className="w-[22px] h-[22px] text-error mt-0.5 shrink-0" />
+              <div className="min-w-0">
+                <h2 className="font-title text-title-md text-error">
+                  Unvisited Bible Students ({unvisitedStudents.length})
+                </h2>
+                <p className="font-body text-body-md text-on-surface text-pretty">
+                  It&apos;s past the 20th — these students haven&apos;t been visited yet in{' '}
+                  {formatMonthFull(currentMonthKey)}. Meet them before{' '}
+                  {formatShortDateYear(lastDayOfMonth)}:
+                </p>
+                <p className="font-label text-label-md text-error mt-1">
+                  {unvisitedStudents
+                    .slice(0, 4)
+                    .map((s) => s.name)
+                    .join(', ')}
+                  {unvisitedStudents.length > 4 ? ` + ${unvisitedStudents.length - 4} more` : ''}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => dismissUnvisitedReminder(currentMonthKey)}
+              aria-label="Dismiss unvisited students reminder"
+              className="inline-flex items-center justify-center w-8 h-8 rounded-full text-error hover:bg-surface-container-lowest/60 transition-colors shrink-0"
+            >
+              <X className="w-[18px] h-[18px]" />
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-gutter-sm">
+            <button
+              type="button"
+              onClick={() => setView('students')}
+              className="px-gutter-md py-2 rounded-md bg-surface-container-lowest text-on-surface font-label text-label-md border border-outline-variant hover:bg-surface-container-low transition-colors"
+            >
+              View Students
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setQuickSchedDate(todayIso);
+                setQuickSchedTime('16:00');
+                setQuickSchedStudentId(unvisitedStudents[0]?.id ?? null);
+                setUnvisitedModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-gutter-md py-2 rounded-md bg-error text-on-error font-label text-label-md hover:opacity-95 transition-opacity"
+            >
+              <CalendarPlus className="w-4 h-4" />
+              <span>Schedule Visits</span>
+            </button>
+          </div>
+        </article>
+      )}
+
       {/* Monthly / Yearly Progress Card */}
       <section aria-labelledby="progress-heading">
         <article className="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-md shadow-sm flex flex-col gap-gutter-md">
@@ -399,14 +504,19 @@ export const HomeDashboard: React.FC = () => {
                 </span>
                 <span className="font-body text-body-lg text-on-surface-variant">hours</span>
               </div>
-              <div className="flex items-baseline gap-1.5">
-                <span className="font-display text-display-lg-mobile text-secondary tabular-nums">
+              <button
+                type="button"
+                onClick={() => openDetailsBibleStudents(isYearly ? 'yearly' : 'monthly')}
+                aria-label="View recorded Bible students in Details"
+                className="flex items-baseline gap-1.5 rounded-md px-1.5 -mx-1.5 py-0.5 hover:bg-secondary-container/60 transition-colors cursor-pointer text-left"
+              >
+                <span className="font-display text-display-lg-mobile text-secondary tabular-nums underline decoration-secondary/40 decoration-2 underline-offset-4">
                   {activeStats.bibleStudies}
                 </span>
                 <span className="font-body text-body-lg text-on-surface-variant">
                   {activeStats.bibleStudies === 1 ? 'Bible study' : 'Bible studies'}
                 </span>
-              </div>
+              </button>
             </div>
 
             {activeStats.hasGoal && (
@@ -497,7 +607,9 @@ export const HomeDashboard: React.FC = () => {
                 setTimerSetupOpen(true);
               }
             }}
-            className="inline-flex items-center justify-center gap-gutter-sm min-h-[48px] px-gutter-md py-2.5 rounded-md bg-primary text-on-primary font-label text-label-lg shadow-sm hover:opacity-95 transition-opacity whitespace-nowrap"
+            className={`inline-flex items-center justify-center gap-gutter-sm min-h-[48px] px-gutter-md py-2.5 rounded-md bg-primary text-on-primary font-label text-label-lg shadow-sm hover:opacity-95 transition-opacity whitespace-nowrap ${
+              !timer.isActive ? 'btn-start-pulse' : ''
+            }`}
           >
             <Play className="w-5 h-5 fill-current shrink-0" />
             <span>{timer.isActive ? 'Resume Timer' : 'Start Ministry'}</span>
@@ -900,6 +1012,98 @@ export const HomeDashboard: React.FC = () => {
           <Play className="w-5 h-5 fill-current" />
           <span>Start Ministry</span>
         </button>
+      </Modal>
+      {/* Quick Schedule Unvisited Students Modal */}
+      <Modal
+        open={unvisitedModalOpen}
+        onClose={() => setUnvisitedModalOpen(false)}
+        title="Schedule Unvisited Students"
+        maxWidthClass="max-w-md"
+      >
+        <div className="flex flex-col gap-gutter-sm">
+          <p className="font-body text-body-md text-on-surface-variant">
+            Choose a student to plan a visit before {formatShortDateYear(lastDayOfMonth)}.
+          </p>
+          <ul className="divide-y divide-outline-variant rounded-md border border-outline-variant bg-surface-container-lowest max-h-80 overflow-y-auto">
+            {unvisitedStudents.map((stu) => {
+              const isOpen = quickSchedStudentId === stu.id;
+              return (
+                <li key={stu.id} className="p-3 flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-title text-title-md text-error truncate">{stu.name}</p>
+                      {stu.nextStudyLabel ? (
+                        <p className="font-label text-label-sm text-secondary tabular-nums">
+                          Scheduled: {stu.nextStudyLabel}
+                        </p>
+                      ) : (
+                        <p className="font-label text-label-sm text-on-surface-variant">
+                          Not visited yet this month
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickSchedStudentId(isOpen ? null : stu.id);
+                        setQuickSchedDate(todayIso);
+                      }}
+                      className="px-3 py-1.5 rounded-md bg-secondary-container text-on-secondary-container font-label text-label-md shrink-0"
+                    >
+                      {isOpen ? 'Close' : 'Schedule'}
+                    </button>
+                  </div>
+                  {isOpen && (
+                    <div className="bg-surface-container-low rounded-md p-2.5 flex flex-col gap-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="date"
+                          min={todayIso}
+                          max={lastDayOfMonth}
+                          value={quickSchedDate}
+                          onChange={(e) => setQuickSchedDate(e.target.value)}
+                          className="min-h-[40px] px-2.5 rounded-md bg-surface-container-lowest border border-outline-variant font-body text-body-md tabular-nums"
+                        />
+                        <input
+                          type="time"
+                          value={quickSchedTime}
+                          onChange={(e) => setQuickSchedTime(e.target.value)}
+                          className="min-h-[40px] px-2.5 rounded-md bg-surface-container-lowest border border-outline-variant font-body text-body-md tabular-nums"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickScheduleVisit(stu.id, stu.name, stu.location)}
+                        className="min-h-[40px] rounded-md bg-primary text-on-primary font-label text-label-md"
+                      >
+                        Add to Calendar
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setUnvisitedModalOpen(false);
+                navigateToCalendarDate(todayIso);
+              }}
+              className="px-4 py-2 rounded-md bg-surface-container-low text-on-surface font-label text-label-md"
+            >
+              Open Calendar
+            </button>
+            <button
+              type="button"
+              onClick={() => setUnvisitedModalOpen(false)}
+              className="px-4 py-2 rounded-md bg-secondary text-on-secondary font-label text-label-md"
+            >
+              Done
+            </button>
+          </div>
+        </div>
       </Modal>
     </>
   );

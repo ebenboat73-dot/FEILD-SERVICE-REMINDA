@@ -10,11 +10,22 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BibleStudent } from '../types';
-import { formatShortDateYear, getTodayISO } from '../utils/dateUtils';
+import {
+  displayToTimeInput,
+  formatMonthFull,
+  formatShortDateYear,
+  getCurrentMonthKey,
+  getLastDayOfMonthISO,
+  getTodayISO,
+  getVisitedStudentIdsForMonth,
+  parseISODate,
+  timeInputToDisplay,
+} from '../utils/dateUtils';
 import { Modal } from './Modal';
 
 export const BibleStudents: React.FC = () => {
   const {
+    records,
     students,
     addStudent,
     updateStudent,
@@ -29,6 +40,25 @@ export const BibleStudents: React.FC = () => {
   } = useApp();
 
   const todayIso = getTodayISO();
+  const currentMonthKey = getCurrentMonthKey();
+  const dayOfMonth = parseISODate(todayIso).getDate();
+  const isAfter15th = dayOfMonth > 15;
+  const isAfter20th = dayOfMonth > 20;
+  const lastDayOfMonth = getLastDayOfMonthISO(currentMonthKey);
+
+  const visitedThisMonth = useMemo(
+    () => getVisitedStudentIdsForMonth(students, records, currentMonthKey),
+    [students, records, currentMonthKey]
+  );
+
+  const unvisitedActive = useMemo(
+    () =>
+      students
+        .filter((s) => !s.archived && !visitedThisMonth.has(s.id))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [students, visitedThisMonth]
+  );
+
   const [query, setQuery] = useState('');
   const [filterMode, setFilterMode] = useState<'active' | 'archived'>('active');
 
@@ -50,7 +80,7 @@ export const BibleStudents: React.FC = () => {
 
   // Quick schedule study inside student profile
   const [schedDate, setSchedDate] = useState(todayIso);
-  const [schedTime, setSchedTime] = useState('4:00 PM');
+  const [schedTime, setSchedTime] = useState('16:00');
   const [showSched, setShowSched] = useState(false);
 
   useEffect(() => {
@@ -125,10 +155,11 @@ export const BibleStudents: React.FC = () => {
 
   const handleScheduleStudy = () => {
     if (!selectedStudent) return;
-    const label = `${schedDate === todayIso ? 'Today' : schedDate} · ${schedTime}`;
+    const displayTime = timeInputToDisplay(schedTime);
+    const label = `${schedDate === todayIso ? 'Today' : schedDate} · ${displayTime}`;
     addActivity({
       date: schedDate,
-      time: schedTime,
+      time: displayTime,
       title: `Bible Study with ${selectedStudent.name}`,
       type: 'study',
       studentId: selectedStudent.id,
@@ -162,6 +193,37 @@ export const BibleStudents: React.FC = () => {
           <span>Add Student</span>
         </button>
       </header>
+
+      {/* Post-20th Unvisited Students Reminder Strip */}
+      {isAfter20th && unvisitedActive.length > 0 && (
+        <article className="bg-error-container/50 border border-error/30 rounded-lg p-gutter-md flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-title text-title-md text-error">
+                {unvisitedActive.length} unvisited{' '}
+                {unvisitedActive.length === 1 ? 'student' : 'students'} in{' '}
+                {formatMonthFull(currentMonthKey)}
+              </h2>
+              <p className="font-body text-body-md text-on-surface-variant">
+                Schedule a visit before {formatShortDateYear(lastDayOfMonth)}.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                openProfile(unvisitedActive[0]);
+                setSchedDate(todayIso);
+                setSchedTime(displayToTimeInput('4:00 PM'));
+                setShowSched(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-error text-on-error font-label text-label-md hover:opacity-95 transition-opacity whitespace-nowrap shrink-0"
+            >
+              <CalendarPlus className="w-4 h-4" />
+              <span>Schedule Visit</span>
+            </button>
+          </div>
+        </article>
+      )}
 
       {/* Search + Active/Archived Filter */}
       <div className="flex flex-col sm:flex-row gap-gutter-sm">
@@ -218,30 +280,45 @@ export const BibleStudents: React.FC = () => {
             </p>
           </li>
         ) : (
-          filtered.map((student) => (
-            <li key={student.id}>
-              <button
-                type="button"
-                onClick={() => openProfile(student)}
-                className="w-full px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm hover:bg-surface-container-low transition-colors text-left"
-              >
-                <div className="flex flex-col gap-0.5 min-w-0">
-                  <span className="font-title text-title-md text-on-surface">{student.name}</span>
-                  <span className="font-body text-body-md text-on-surface-variant tabular-nums">
-                    {student.studiesRecorded}{' '}
-                    {student.studiesRecorded === 1 ? 'study' : 'studies'} recorded
-                    {student.lastStudyLabel ? ` · Last: ${student.lastStudyLabel}` : ''}
-                  </span>
-                  {student.nextStudyLabel && !student.archived && (
-                    <span className="font-label text-label-sm text-secondary tabular-nums">
-                      Next: {student.nextStudyLabel}
+          filtered.map((student) => {
+            const isUnvisitedAlert =
+              isAfter15th && !student.archived && !visitedThisMonth.has(student.id);
+            return (
+              <li key={student.id}>
+                <button
+                  type="button"
+                  onClick={() => openProfile(student)}
+                  className="w-full px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm hover:bg-surface-container-low transition-colors text-left"
+                >
+                  <div className="flex flex-col gap-0.5 min-w-0">
+                    <span
+                      className={`font-title text-title-md ${
+                        isUnvisitedAlert ? 'text-error' : 'text-on-surface'
+                      }`}
+                    >
+                      {student.name}
                     </span>
-                  )}
-                </div>
-                <ChevronRight className="w-5 h-5 text-on-surface-variant shrink-0" />
-              </button>
-            </li>
-          ))
+                    <span className="font-body text-body-md text-on-surface-variant tabular-nums">
+                      {student.studiesRecorded}{' '}
+                      {student.studiesRecorded === 1 ? 'study' : 'studies'} recorded
+                      {student.lastStudyLabel ? ` · Last: ${student.lastStudyLabel}` : ''}
+                    </span>
+                    {isUnvisitedAlert && (
+                      <span className="font-label text-label-sm text-error">
+                        Not visited yet in {formatMonthFull(currentMonthKey)}
+                      </span>
+                    )}
+                    {student.nextStudyLabel && !student.archived && (
+                      <span className="font-label text-label-sm text-secondary tabular-nums">
+                        Next: {student.nextStudyLabel}
+                      </span>
+                    )}
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-on-surface-variant shrink-0" />
+                </button>
+              </li>
+            );
+          })
         )}
       </ul>
 
@@ -398,11 +475,10 @@ export const BibleStudents: React.FC = () => {
                     className="min-h-[40px] px-2.5 rounded-md bg-surface-container-lowest border border-outline-variant font-body text-body-md tabular-nums"
                   />
                   <input
-                    type="text"
+                    type="time"
                     value={schedTime}
                     onChange={(e) => setSchedTime(e.target.value)}
-                    placeholder="4:00 PM"
-                    className="min-h-[40px] px-2.5 rounded-md bg-surface-container-lowest border border-outline-variant font-body text-body-md"
+                    className="min-h-[40px] px-2.5 rounded-md bg-surface-container-lowest border border-outline-variant font-body text-body-md tabular-nums"
                   />
                 </div>
                 <button

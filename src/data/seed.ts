@@ -22,6 +22,9 @@ export function createDefaultPreferences(): UserPreferences {
       bibleStudyReminders: true,
       monthlyReportReminders: true,
       defaultReminderMinutes: 30,
+      alarmTone: 'bell',
+      alarmVolume: 90,
+      customToneName: null,
     },
     dismissedReminderMonth: null,
   };

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
@@ -33,6 +33,8 @@ import {
   getMonthKeysInRange,
   getServiceYearInfo,
   getTodayISO,
+  getVisitedStudentIdsForMonth,
+  parseISODate,
   shiftMonthKey,
 } from '../utils/dateUtils';
 import { Modal } from './Modal';
@@ -48,6 +50,8 @@ export const MinistryDetails: React.FC = () => {
     recordStudiesForStudents,
     syncRecordStudies,
     openStudentProfile,
+    detailsNavRequest,
+    clearDetailsNavRequest,
     openSendReport,
     submittedReports,
     preferences,
@@ -56,6 +60,11 @@ export const MinistryDetails: React.FC = () => {
 
   const currentMonthKey = getCurrentMonthKey();
   const todayIso = getTodayISO();
+  const isAfter15th = parseISODate(todayIso).getDate() > 15;
+  const visitedCurrentMonth = useMemo(
+    () => getVisitedStudentIdsForMonth(students, records, currentMonthKey),
+    [students, records, currentMonthKey]
+  );
 
   const [periodMode, setPeriodMode] = useState<'monthly' | 'yearly'>(
     preferences.goalPeriod === 'yearly' || preferences.reportingScheme === 'Service Year View'
@@ -65,6 +74,26 @@ export const MinistryDetails: React.FC = () => {
   const [analyticsTab, setAnalyticsTab] = useState<'records' | 'students'>('records');
   const [monthKey, setMonthKey] = useState<string>(currentMonthKey);
   const [yearAnchorMonth, setYearAnchorMonth] = useState<string>(currentMonthKey);
+  const analyticsSectionRef = useRef<HTMLElement | null>(null);
+
+  const scrollToBibleStudentsTab = () => {
+    setAnalyticsTab('students');
+    window.setTimeout(() => {
+      analyticsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  useEffect(() => {
+    if (!detailsNavRequest) return;
+    if (detailsNavRequest.period) {
+      setPeriodMode(detailsNavRequest.period);
+    }
+    setAnalyticsTab(detailsNavRequest.tab);
+    clearDetailsNavRequest();
+    window.setTimeout(() => {
+      analyticsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 100);
+  }, [detailsNavRequest, clearDetailsNavRequest]);
 
   // Add / Adjust Ministry Record Modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -480,11 +509,16 @@ export const MinistryDetails: React.FC = () => {
                 : formatDurationColon(totals.minutes)}
             </span>
           </div>
-          <div>
+          <button
+            type="button"
+            onClick={scrollToBibleStudentsTab}
+            aria-label="Open Bible Students list beside Record History"
+            className="text-left rounded-md px-1.5 -mx-1.5 py-0.5 hover:bg-secondary-container/60 transition-colors cursor-pointer"
+          >
             <span className="font-label text-label-md text-on-surface-variant block">
               Bible Studies
             </span>
-            <span className="font-headline text-headline-lg text-secondary tabular-nums">
+            <span className="font-headline text-headline-lg text-secondary tabular-nums underline decoration-secondary/40 decoration-2 underline-offset-4">
               {studyStats.uniquePeopleCount}
             </span>
             {studyStats.totalSessions > studyStats.uniquePeopleCount && (
@@ -492,7 +526,7 @@ export const MinistryDetails: React.FC = () => {
                 {studyStats.totalSessions} times conducted
               </span>
             )}
-          </div>
+          </button>
           <div>
             <span className="font-label text-label-md text-on-surface-variant block">
               Initial Calls
@@ -614,7 +648,11 @@ export const MinistryDetails: React.FC = () => {
       </article>
 
       {/* Data Analytics Toggle: Record History vs Bible Students */}
-      <section aria-label="Ministry analytics" className="flex flex-col gap-gutter-sm">
+      <section
+        ref={analyticsSectionRef}
+        aria-label="Ministry analytics"
+        className="flex flex-col gap-gutter-sm scroll-mt-4"
+      >
         <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-1 p-1 bg-surface-container-low border border-outline-variant rounded-md">
             <button
@@ -865,7 +903,18 @@ export const MinistryDetails: React.FC = () => {
                       onClick={() => incrementCount(setStudyPickerCounts, student.id)}
                       className="flex-1 text-left min-w-0"
                     >
-                      <p className="font-label text-label-md truncate">{student.name}</p>
+                      <p
+                        className={`font-label text-label-md truncate ${
+                          isAfter15th &&
+                          addingNow === 0 &&
+                          !visitedCurrentMonth.has(student.id) &&
+                          studyDateMonthKey === currentMonthKey
+                            ? 'text-error'
+                            : ''
+                        }`}
+                      >
+                        {student.name}
+                      </p>
                       <p className="font-label text-label-sm opacity-80 tabular-nums">
                         {addingNow > 0
                           ? alreadyThisMonth > 0
@@ -1104,7 +1153,17 @@ export const MinistryDetails: React.FC = () => {
                         onClick={() => incrementCount(setFormStudentCounts, student.id)}
                         className="flex-1 text-left min-w-0 py-0.5"
                       >
-                        <p className="font-label text-label-md truncate">{student.name}</p>
+                        <p
+                          className={`font-label text-label-md truncate ${
+                            isAfter15th &&
+                            count === 0 &&
+                            !visitedCurrentMonth.has(student.id)
+                              ? 'text-error'
+                              : ''
+                          }`}
+                        >
+                          {student.name}
+                        </p>
                         <p className="font-label text-label-sm opacity-80 tabular-nums">
                           {count === 0
                             ? 'Tap to record study'

@@ -21,9 +21,22 @@ import {
   getActivityTimestampMs,
   getCurrentMonthKey,
   getTodayISO,
+  getUnvisitedStudentsForMonth,
+  parseISODate,
 } from '../utils/dateUtils';
-import { playReminderChime, showLocalNotification } from '../utils/alarm';
-import { idbGetState, idbSaveState } from '../db/indexedDb';
+import {
+  configureAlarm,
+  playReminderChime,
+  showLocalNotification,
+  stopAlarmSound,
+} from '../utils/alarm';
+import {
+  idbDeleteCustomTone,
+  idbGetCustomTone,
+  idbGetState,
+  idbSaveCustomTone,
+  idbSaveState,
+} from '../db/indexedDb';
 
 const STORAGE_KEY = 'field-service-reminder-state-v3';
 const LEGACY_KEYS = ['field-service-reminder-state-v1', 'field-service-reminder-state-v2'];
@@ -131,6 +144,9 @@ interface AppContextValue {
   focusedStudentId: string | null;
   setFocusedStudentId: (id: string | null) => void;
   openStudentProfile: (id: string) => void;
+  detailsNavRequest: { tab: 'records' | 'students'; period?: 'monthly' | 'yearly' } | null;
+  openDetailsBibleStudents: (period?: 'monthly' | 'yearly') => void;
+  clearDetailsNavRequest: () => void;
 
   reportModalMonthKey: string | null;
   openSendReport: (monthKey?: string) => void;
@@ -178,6 +194,9 @@ interface AppContextValue {
   updatePreferences: (patch: Partial<UserPreferences>) => void;
   updateNotifications: (patch: Partial<UserPreferences['notifications']>) => void;
   dismissReminder: (monthKey: string) => void;
+  dismissUnvisitedReminder: (monthKey: string) => void;
+  saveCustomAlarmTone: (file: File) => Promise<boolean>;
+  clearCustomAlarmTone: () => Promise<void>;
 
   submittedReports: Record<string, SubmittedReport>;
   markReportSubmitted: (report: Omit<SubmittedReport, 'sentAt'>) => void;
@@ -212,6 +231,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [view, setView] = useState<AppView>('home');
   const [selectedCalendarDate, setSelectedCalendarDate] = useState<string>(() => getTodayISO());
   const [focusedStudentId, setFocusedStudentId] = useState<string | null>(null);
+  const [detailsNavRequest, setDetailsNavRequest] = useState<{
+    tab: 'records' | 'students';
+    period?: 'monthly' | 'yearly';
+  } | null>(null);
   const [reportModalMonthKey, setReportModalMonthKey] = useState<string | null>(null);
 
   const [records, setRecords] = useState<MinistryRecord[]>(initial.records);
@@ -228,29 +251,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [dueActivityReminder, setDueActivityReminder] = useState<ScheduledActivity | null>(null);
   const [firedReminderIds, setFiredReminderIds] = useState<Record<string, boolean>>({});
   const [snoozedUntilMs, setSnoozedUntilMs] = useState<Record<string, number>>({});
+  const [notifiedUnvisitedMonth, setNotifiedUnvisitedMonth] = useState<string | null>(null);
+  const [customToneLoaded, setCustomToneLoaded] = useState(false);
 
   useEffect(() => {
     let active = true;
-    idbGetState<Partial<StoredState>>().then((stored) => {
-      if (!active) return;
-      if (stored) {
-        const normalized = normalizeState(stored);
-        if (normalized) {
-          setRecords(normalized.records);
-          setStudents(normalized.students);
-          setActivities(normalized.activities);
-          setPreferences(normalized.preferences);
-          setSubmittedReports(normalized.submittedReports);
-          setTimer(normalized.timer);
-          setFeedback(normalized.feedback);
+    Promise.all([idbGetState<Partial<StoredState>>(), idbGetCustomTone()]).then(
+      ([stored, toneBlob]) => {
+        if (!active) return;
+        if (stored) {
+          const normalized = normalizeState(stored);
+          if (normalized) {
+            setRecords(normalized.records);
+            setStudents(normalized.students);
+            setActivities(normalized.activities);
+            setPreferences(normalized.preferences);
+            setSubmittedReports(normalized.submittedReports);
+            setTimer(normalized.timer);
+            setFeedback(normalized.feedback);
+          }
         }
+        configureAlarm({ customBlob: toneBlob });
+        setCustomToneLoaded(true);
+        setIdbHydrated(true);
       }
-      setIdbHydrated(true);
-    });
+    );
     return () => {
       active = false;
     };
   }, []);
+
+  // Keep Web Audio / custom alarm engine synced with user settings
+  useEffect(() => {
+    if (!customToneLoaded) return;
+    configureAlarm({
+      tone: preferences.notifications.alarmTone ?? 'bell',
+      volume: preferences.notifications.alarmVolume ?? 90,
+    });
+  }, [
+    customToneLoaded,
+    preferences.notifications.alarmTone,
+    preferences.notifications.alarmVolume,
+  ]);
 
   useEffect(() => {
     if (!idbHydrated) return;
@@ -289,6 +331,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const openStudentProfile = useCallback((id: string) => {
     setFocusedStudentId(id);
     setView('students');
+  }, []);
+
+  const openDetailsBibleStudents = useCallback((period?: 'monthly' | 'yearly') => {
+    setDetailsNavRequest({ tab: 'students', period });
+    setView('details');
+  }, []);
+
+  const clearDetailsNavRequest = useCallback(() => {
+    setDetailsNavRequest(null);
   }, []);
 
   const openSendReport = useCallback((monthKey?: string) => {
@@ -614,6 +665,65 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPreferences((prev) => ({ ...prev, dismissedReminderMonth: monthKey }));
   }, []);
 
+  const dismissUnvisitedReminder = useCallback((monthKey: string) => {
+    setPreferences((prev) => ({ ...prev, dismissedUnvisitedReminderMonth: monthKey }));
+  }, []);
+
+  const saveCustomAlarmTone = useCallback(
+    async (file: File): Promise<boolean> => {
+      if (file.size > 5 * 1024 * 1024) {
+        showToast('Please choose an audio file under 5 MB.');
+        return false;
+      }
+      const ok = await idbSaveCustomTone(file);
+      if (!ok) {
+        showToast('Could not save this audio file on device.');
+        return false;
+      }
+      configureAlarm({ customBlob: file, tone: 'custom' });
+      updateNotifications({ alarmTone: 'custom', customToneName: file.name });
+      showToast(`Saved tone: ${file.name}`);
+      return true;
+    },
+    [showToast, updateNotifications]
+  );
+
+  const clearCustomAlarmTone = useCallback(async () => {
+    stopAlarmSound();
+    await idbDeleteCustomTone();
+    configureAlarm({ customBlob: null, tone: 'bell' });
+    updateNotifications({ alarmTone: 'bell', customToneName: null });
+    showToast('Custom tone removed.');
+  }, [showToast, updateNotifications]);
+
+  // Gentle once-per-session device notification after the 20th if students remain unvisited
+  useEffect(() => {
+    if (!idbHydrated) return;
+    if (!preferences.notifications.bibleStudyReminders) return;
+    const todayIso = getTodayISO();
+    const day = parseISODate(todayIso).getDate();
+    const monthKey = todayIso.slice(0, 7);
+    if (day <= 20) return;
+    if (preferences.dismissedUnvisitedReminderMonth === monthKey) return;
+    if (notifiedUnvisitedMonth === monthKey) return;
+
+    const unvisited = getUnvisitedStudentsForMonth(students, records, monthKey);
+    if (unvisited.length === 0) return;
+
+    setNotifiedUnvisitedMonth(monthKey);
+    showLocalNotification(
+      'Unvisited Bible Students',
+      `${unvisited.length} Bible ${unvisited.length === 1 ? 'student hasn\'t' : 'students haven\'t'} been visited yet this month.`
+    );
+  }, [
+    idbHydrated,
+    students,
+    records,
+    preferences.notifications.bibleStudyReminders,
+    preferences.dismissedUnvisitedReminderMonth,
+    notifiedUnvisitedMonth,
+  ]);
+
   const markReportSubmitted = useCallback(
     (report: Omit<SubmittedReport, 'sentAt'>) => {
       const entry: SubmittedReport = {
@@ -773,6 +883,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSubmittedReports(empty.submittedReports);
     setTimer(empty.timer);
     setFeedback(empty.feedback);
+    void idbDeleteCustomTone();
+    configureAlarm({ customBlob: null, tone: 'bell', volume: 90 });
     showToast('All local data cleared.');
   }, [showToast]);
 
@@ -787,6 +899,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         focusedStudentId,
         setFocusedStudentId,
         openStudentProfile,
+        detailsNavRequest,
+        openDetailsBibleStudents,
+        clearDetailsNavRequest,
         reportModalMonthKey,
         openSendReport,
         closeSendReport,
@@ -816,6 +931,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updatePreferences,
         updateNotifications,
         dismissReminder,
+        dismissUnvisitedReminder,
+        saveCustomAlarmTone,
+        clearCustomAlarmTone,
         submittedReports,
         markReportSubmitted,
         timer,

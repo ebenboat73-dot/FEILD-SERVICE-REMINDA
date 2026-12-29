@@ -56,3 +56,54 @@ export async function idbSaveState<T>(state: T): Promise<boolean> {
     return false;
   }
 }
+
+const CUSTOM_TONE_KEY = 'custom-alarm-tone';
+
+export async function idbGetCustomTone(): Promise<Blob | null> {
+  try {
+    const db = await openDatabase();
+    return await new Promise<Blob | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(CUSTOM_TONE_KEY);
+      req.onsuccess = () => {
+        const val = req.result;
+        resolve(val instanceof Blob ? val : null);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function idbSaveCustomTone(blob: Blob): Promise<boolean> {
+  try {
+    const db = await openDatabase();
+    return await new Promise<boolean>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.put(blob, CUSTOM_TONE_KEY);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    return false;
+  }
+}
+
+export async function idbDeleteCustomTone(): Promise<boolean> {
+  try {
+    const db = await openDatabase();
+    return await new Promise<boolean>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.delete(CUSTOM_TONE_KEY);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    return false;
+  }
+}
+

@@ -73,11 +73,23 @@ export interface ScheduledActivity {
   completed?: boolean;
 }
 
+export type AlarmToneId =
+  | 'bell'
+  | 'digital'
+  | 'chime'
+  | 'radar'
+  | 'melody'
+  | 'urgent'
+  | 'custom';
+
 export interface NotificationSettings {
   ministryReminders: boolean;
   bibleStudyReminders: boolean;
   monthlyReportReminders: boolean;
   defaultReminderMinutes: ReminderInterval;
+  alarmTone?: AlarmToneId;
+  alarmVolume?: number; // 0..100
+  customToneName?: string | null;
 }
 
 export interface SubmittedReport {
@@ -107,6 +119,7 @@ export interface UserPreferences {
   trackingStartMonth: string; // YYYY-MM when user started on this device
   notifications: NotificationSettings;
   dismissedReminderMonth: string | null; // YYYY-MM
+  dismissedUnvisitedReminderMonth?: string | null; // YYYY-MM
 }
 
 export interface ActiveTimerState {
