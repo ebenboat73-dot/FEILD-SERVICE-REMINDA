@@ -310,9 +310,8 @@ export function calculateMonthlyProgressWithCarry(
 }
 
 /**
- * Determines which month should trigger an end-of-month / start-of-month report reminder.
- * - During the last 5 days of the current month: remind for the current month.
- * - During the first 5 days of a new month: remind for the previous month (if unsubmitted).
+ * Determines whether to trigger the monthly report reminder.
+ * Triggers strictly on the last day of the month (daysLeft === 0).
  */
 export function getDueReportReminder(todayIso: string): {
   monthKey: string;
@@ -326,17 +325,10 @@ export function getDueReportReminder(todayIso: string): {
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
   const daysLeft = daysInMonth - day;
 
-  if (daysLeft <= 4) {
+  if (daysLeft === 0) {
     return {
       monthKey: getMonthKey(year, monthIndex),
       isEndOfMonth: true,
-      daysLeft,
-    };
-  }
-  if (day <= 5) {
-    return {
-      monthKey: shiftMonthKey(getMonthKey(year, monthIndex), -1),
-      isEndOfMonth: false,
       daysLeft: 0,
     };
   }

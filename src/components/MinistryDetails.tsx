@@ -37,7 +37,9 @@ import {
   parseISODate,
   shiftMonthKey,
 } from '../utils/dateUtils';
+import { findExactStudentMatch } from '../utils/studentUtils';
 import { Modal } from './Modal';
+import { StudentNameInput } from './StudentNameInput';
 
 export const MinistryDetails: React.FC = () => {
   const {
@@ -304,6 +306,13 @@ export const MinistryDetails: React.FC = () => {
   const handleInlineAddStudent = () => {
     const trimmed = newStudentName.trim();
     if (!trimmed) return;
+    const duplicate = findExactStudentMatch(trimmed, students);
+    if (duplicate) {
+      showToast(
+        `${duplicate.name} already exists${duplicate.archived ? ' (archived)' : ''}.`
+      );
+      return;
+    }
     const created = addStudent({
       name: trimmed,
       contact: '',
@@ -320,6 +329,13 @@ export const MinistryDetails: React.FC = () => {
   const handleStudyModalAddNew = () => {
     const trimmed = studyNewName.trim();
     if (!trimmed) return;
+    const duplicate = findExactStudentMatch(trimmed, students);
+    if (duplicate) {
+      showToast(
+        `${duplicate.name} already exists${duplicate.archived ? ' (archived)' : ''}.`
+      );
+      return;
+    }
     const created = addStudent({
       name: trimmed,
       contact: '',
@@ -837,12 +853,20 @@ export const MinistryDetails: React.FC = () => {
 
           {studyAddNewOpen && (
             <div className="bg-surface-container-low rounded-md p-2.5 flex flex-col gap-2">
-              <input
-                type="text"
+              <StudentNameInput
                 value={studyNewName}
-                onChange={(e) => setStudyNewName(e.target.value)}
+                onChange={setStudyNewName}
+                students={students}
                 placeholder="New student name *"
-                className="w-full min-h-[40px] px-3 rounded-md bg-surface-container-lowest border border-outline-variant font-body text-body-md"
+                selectActionLabel="Select"
+                inputClassName="w-full min-h-[40px] px-3 rounded-md bg-surface-container-lowest border font-body text-body-md"
+                onSelectExisting={(existing) => {
+                  incrementCount(setStudyPickerCounts, existing.id);
+                  setStudyNewName('');
+                  setStudyNewLocation('');
+                  setStudyAddNewOpen(false);
+                  showToast(`Selected ${existing.name}.`);
+                }}
               />
               <div className="flex items-center gap-2">
                 <input
@@ -1105,12 +1129,20 @@ export const MinistryDetails: React.FC = () => {
 
             {addingInlineStudent && (
               <div className="bg-surface-container-low rounded-md p-2.5 flex flex-col gap-2">
-                <input
-                  type="text"
+                <StudentNameInput
                   value={newStudentName}
-                  onChange={(e) => setNewStudentName(e.target.value)}
+                  onChange={setNewStudentName}
+                  students={students}
                   placeholder="Student name *"
-                  className="w-full min-h-[40px] px-3 rounded-md bg-surface-container-lowest border border-outline-variant font-body text-body-md"
+                  selectActionLabel="Select"
+                  inputClassName="w-full min-h-[40px] px-3 rounded-md bg-surface-container-lowest border font-body text-body-md"
+                  onSelectExisting={(existing) => {
+                    incrementCount(setFormStudentCounts, existing.id);
+                    setNewStudentName('');
+                    setNewStudentLocation('');
+                    setAddingInlineStudent(false);
+                    showToast(`Selected ${existing.name}.`);
+                  }}
                 />
                 <div className="flex items-center gap-2">
                   <input

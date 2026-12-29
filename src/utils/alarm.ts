@@ -37,6 +37,9 @@ export function configureAlarm(opts: {
   }
   if (typeof opts.volume === 'number' && !Number.isNaN(opts.volume)) {
     config.volume = Math.max(0, Math.min(100, opts.volume));
+    if (customAudioEl) {
+      customAudioEl.volume = Math.max(0, Math.min(1, config.volume / 100));
+    }
   }
   if (opts.customBlob !== undefined) {
     if (activeCustomObjectUrl) {
@@ -49,6 +52,14 @@ export function configureAlarm(opts: {
     } else {
       config.customAudioUrl = null;
     }
+  }
+}
+
+export function setLiveAlarmVolume(volumePct: number) {
+  const clamped = Math.max(0, Math.min(100, volumePct));
+  config.volume = clamped;
+  if (customAudioEl) {
+    customAudioEl.volume = clamped / 100;
   }
 }
 

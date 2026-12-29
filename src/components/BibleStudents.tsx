@@ -21,7 +21,9 @@ import {
   parseISODate,
   timeInputToDisplay,
 } from '../utils/dateUtils';
+import { findExactStudentMatch } from '../utils/studentUtils';
 import { Modal } from './Modal';
+import { StudentNameInput } from './StudentNameInput';
 
 export const BibleStudents: React.FC = () => {
   const {
@@ -125,9 +127,17 @@ export const BibleStudents: React.FC = () => {
 
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const duplicate = findExactStudentMatch(trimmed, students);
+    if (duplicate) {
+      showToast(
+        `${duplicate.name} already exists${duplicate.archived ? ' (archived)' : ''}.`
+      );
+      return;
+    }
     addStudent({
-      name: name.trim(),
+      name: trimmed,
       contact: contact.trim(),
       location: location.trim(),
       notes: notes.trim(),
@@ -325,17 +335,25 @@ export const BibleStudents: React.FC = () => {
       {/* Add Bible Student Modal */}
       <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add Bible Student">
         <form onSubmit={handleAddSubmit} className="flex flex-col gap-gutter-md">
-          <label className="flex flex-col gap-gutter-xs">
+          <div className="flex flex-col gap-gutter-xs">
             <span className="font-label text-label-md text-on-surface">Student name *</span>
-            <input
-              type="text"
+            <StudentNameInput
               required
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={setName}
+              students={students}
               placeholder="e.g. Samuel"
-              className="w-full min-h-[44px] px-gutter-md py-2 rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface font-body text-body-md"
+              selectActionLabel="Open"
+              onSelectExisting={(existing) => {
+                setAddOpen(false);
+                setName('');
+                if (existing.archived) {
+                  setFilterMode('archived');
+                }
+                openProfile(existing);
+              }}
             />
-          </label>
+          </div>
           <label className="flex flex-col gap-gutter-xs">
             <span className="font-label text-label-md text-on-surface">
               Contact information (optional)

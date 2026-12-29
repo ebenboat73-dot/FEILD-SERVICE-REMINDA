@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Bug,
@@ -31,6 +31,7 @@ import {
   ALARM_TONE_OPTIONS,
   previewAlarmTone,
   requestNotificationPermission,
+  setLiveAlarmVolume,
   stopAlarmSound,
 } from '../utils/alarm';
 import { Modal } from './Modal';
@@ -85,11 +86,46 @@ export const SettingsView: React.FC = () => {
   const alarmVolume = preferences.notifications.alarmVolume ?? 90;
   const customToneName = preferences.notifications.customToneName ?? null;
 
+  const volumePreviewTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (volumePreviewTimerRef.current !== null) {
+        window.clearTimeout(volumePreviewTimerRef.current);
+      }
+      stopAlarmSound();
+    };
+  }, []);
+
+  const triggerPreview = (tone: AlarmToneId, volume: number) => {
+    setIsPreviewingTone(true);
+    previewAlarmTone(tone, volume, () => setIsPreviewingTone(false));
+  };
+
   const handleToneFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    await saveCustomAlarmTone(file);
+    const saved = await saveCustomAlarmTone(file);
+    if (saved) {
+      triggerPreview('custom', alarmVolume);
+    }
+  };
+
+  const handleVolumeChange = (nextVolume: number) => {
+    setLiveAlarmVolume(nextVolume);
+    updateNotifications({ alarmVolume: nextVolume });
+    if (volumePreviewTimerRef.current !== null) {
+      window.clearTimeout(volumePreviewTimerRef.current);
+    }
+    if (nextVolume <= 0) {
+      stopAlarmSound();
+      setIsPreviewingTone(false);
+      return;
+    }
+    volumePreviewTimerRef.current = window.setTimeout(() => {
+      triggerPreview(selectedTone, nextVolume);
+    }, 180);
   };
 
   const handlePreviewToggle = () => {
@@ -98,8 +134,7 @@ export const SettingsView: React.FC = () => {
       setIsPreviewingTone(false);
       return;
     }
-    setIsPreviewingTone(true);
-    previewAlarmTone(selectedTone, alarmVolume, () => setIsPreviewingTone(false));
+    triggerPreview(selectedTone, alarmVolume);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -446,15 +481,20 @@ export const SettingsView: React.FC = () => {
             />
           </li>
           <li className="px-gutter-md py-3 flex items-center justify-between gap-gutter-sm">
-            <span className="font-body text-body-md text-on-surface">
-              End-of-month report reminders
-            </span>
+            <div>
+              <span className="font-body text-body-md text-on-surface block">
+                Monthly report reminder
+              </span>
+              <span className="font-label text-label-sm text-on-surface-variant block">
+                Shows on the last day of the month and stays at the top until sent
+              </span>
+            </div>
             <input
               type="checkbox"
               checked={preferences.notifications.monthlyReportReminders}
               onChange={(e) => updateNotifications({ monthlyReportReminders: e.target.checked })}
-              aria-label="End-of-month report reminders"
-              className="fs-checkbox w-5 h-5 rounded border-outline-variant"
+              aria-label="Monthly report reminder"
+              className="fs-checkbox w-5 h-5 rounded border-outline-variant shrink-0"
             />
           </li>
           <li className="px-gutter-md py-3 flex items-center justify-between gap-gutter-sm">
@@ -486,9 +526,10 @@ export const SettingsView: React.FC = () => {
                   value={selectedTone}
                   onChange={(e) => {
                     const nextTone = e.target.value as AlarmToneId;
-                    stopAlarmSound();
-                    setIsPreviewingTone(false);
                     updateNotifications({ alarmTone: nextTone });
+                    if (alarmVolume > 0) {
+                      triggerPreview(nextTone, alarmVolume);
+                    }
                   }}
                   aria-label="Alarm tone"
                   className="rounded-md border border-outline-variant bg-surface-container-low text-on-surface font-label text-label-md py-1 pl-2.5 pr-6 max-w-[190px]"
@@ -538,9 +579,7 @@ export const SettingsView: React.FC = () => {
                 max={100}
                 step={5}
                 value={alarmVolume}
-                onChange={(e) =>
-                  updateNotifications({ alarmVolume: Number(e.target.value) })
-                }
+                onChange={(e) => handleVolumeChange(Number(e.target.value))}
                 aria-label="Alarm volume"
                 className="w-full accent-secondary cursor-pointer"
               />

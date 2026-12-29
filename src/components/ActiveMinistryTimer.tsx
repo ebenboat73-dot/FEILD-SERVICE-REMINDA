@@ -23,7 +23,9 @@ import {
   startAlarmSound,
   stopAlarmSound,
 } from '../utils/alarm';
+import { findExactStudentMatch } from '../utils/studentUtils';
 import { Modal } from './Modal';
+import { StudentNameInput } from './StudentNameInput';
 
 const RING_CIRCUMFERENCE = 2 * Math.PI * 96; // ~603.19
 
@@ -153,6 +155,13 @@ export const ActiveMinistryTimer: React.FC = () => {
   const handleInlineAddStudent = () => {
     const trimmed = newStudentName.trim();
     if (!trimmed) return;
+    const duplicate = findExactStudentMatch(trimmed, students);
+    if (duplicate) {
+      showToast(
+        `${duplicate.name} already exists${duplicate.archived ? ' (archived)' : ''}.`
+      );
+      return;
+    }
     const created = addStudent({
       name: trimmed,
       contact: '',
@@ -457,21 +466,30 @@ export const ActiveMinistryTimer: React.FC = () => {
             </div>
 
             {addingInlineStudent && (
-              <div className="flex items-center gap-2 mb-1">
-                <input
-                  type="text"
+              <div className="bg-surface-container-low rounded-md p-2 flex flex-col gap-2 mb-1">
+                <StudentNameInput
                   value={newStudentName}
-                  onChange={(e) => setNewStudentName(e.target.value)}
+                  onChange={setNewStudentName}
+                  students={students}
                   placeholder="Student name"
-                  className="flex-1 min-h-[40px] px-3 rounded-md bg-surface-container-lowest border border-outline-variant font-body text-body-md"
+                  selectActionLabel="Select"
+                  inputClassName="w-full min-h-[40px] px-3 rounded-md bg-surface-container-lowest border font-body text-body-md"
+                  onSelectExisting={(existing) => {
+                    incrementStudent(existing.id);
+                    setNewStudentName('');
+                    setAddingInlineStudent(false);
+                    showToast(`Selected ${existing.name}.`);
+                  }}
                 />
-                <button
-                  type="button"
-                  onClick={handleInlineAddStudent}
-                  className="min-h-[40px] px-3 rounded-md bg-secondary text-on-secondary font-label text-label-md"
-                >
-                  Add
-                </button>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleInlineAddStudent}
+                    className="min-h-[38px] px-4 rounded-md bg-secondary text-on-secondary font-label text-label-md"
+                  >
+                    Add
+                  </button>
+                </div>
               </div>
             )}
 

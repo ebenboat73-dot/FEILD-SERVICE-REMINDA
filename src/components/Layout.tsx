@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { AppView } from '../types';
 import { useApp } from '../context/AppContext';
+import { MonthlyReportReminderBanner } from './MonthlyReportReminderBanner';
 
 const NAV_ITEMS: { id: Exclude<AppView, 'timer'>; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'home', label: 'Home', icon: Home },
@@ -76,7 +77,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       </aside>
 
       {/* Main Content — scrolls freely while the bottom menu bar stays fixed */}
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-0 flex flex-col">
+        <MonthlyReportReminderBanner />
         <main className="w-full max-w-3xl mx-auto px-page-margin pt-gutter-lg pb-28 lg:pb-gutter-xl flex flex-col gap-gutter-md">
           {children}
         </main>

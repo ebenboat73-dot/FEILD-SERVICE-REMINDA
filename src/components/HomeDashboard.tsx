@@ -29,7 +29,6 @@ import {
   getCategoryGoals,
   getCategoryLabel,
   getCurrentMonthKey,
-  getDueReportReminder,
   getLastDayOfMonthISO,
   getMonthKeysInRange,
   getMonthShortName,
@@ -81,7 +80,6 @@ export const HomeDashboard: React.FC = () => {
     navigateToCalendarDate,
     openDetailsBibleStudents,
     openSendReport,
-    dismissReminder,
     dismissUnvisitedReminder,
     timer,
     getElapsedSeconds,
@@ -257,15 +255,6 @@ export const HomeDashboard: React.FC = () => {
       .slice(0, 3);
   }, [activities, todayIso]);
 
-  // Automatic end-of-month / start-of-month report reminder
-  const dueReminder = getDueReportReminder(todayIso);
-  const dueReportAlreadySent = dueReminder ? Boolean(submittedReports[dueReminder.monthKey]) : false;
-  const showReminderBanner =
-    preferences.notifications.monthlyReportReminders &&
-    dueReminder !== null &&
-    !dueReportAlreadySent &&
-    preferences.dismissedReminderMonth !== dueReminder.monthKey;
-
   const currentMonthReportSent = Boolean(submittedReports[currentMonthKey]);
   const activeIdx = Math.min(selectedPointIdx, chartData.labels.length - 1);
 
@@ -346,52 +335,6 @@ export const HomeDashboard: React.FC = () => {
           </div>
           <ChevronRight className="w-5 h-5 text-on-secondary-container shrink-0" />
         </button>
-      )}
-
-      {/* Automatic End-of-Month Report Reminder */}
-      {showReminderBanner && dueReminder && (
-        <article className="bg-tertiary-container border border-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
-          <div className="flex items-start justify-between gap-gutter-sm">
-            <div className="flex items-start gap-gutter-sm">
-              <BellRing className="w-[22px] h-[22px] text-on-tertiary-container mt-0.5 shrink-0" />
-              <div>
-                <h2 className="font-title text-title-md text-on-tertiary-container">
-                  Monthly Report Reminder
-                </h2>
-                <p className="font-body text-body-md text-on-tertiary-container text-pretty">
-                  {dueReminder.isEndOfMonth
-                    ? `It's the end of ${formatMonthFull(dueReminder.monthKey)}. Remember to submit your field service report.`
-                    : `Please remember to submit your field service report for ${formatMonthFull(dueReminder.monthKey)}.`}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => dismissReminder(dueReminder.monthKey)}
-              aria-label="Dismiss reminder"
-              className="inline-flex items-center justify-center w-8 h-8 rounded-full text-on-tertiary-container hover:bg-surface-container-lowest/60 transition-colors shrink-0"
-            >
-              <X className="w-[18px] h-[18px]" />
-            </button>
-          </div>
-          <div className="flex items-center justify-end gap-gutter-sm">
-            <button
-              type="button"
-              onClick={() => setView('details')}
-              className="px-gutter-md py-2 rounded-md bg-surface-container-lowest text-on-surface font-label text-label-md border border-outline-variant hover:bg-surface-container-low transition-colors"
-            >
-              Review Report
-            </button>
-            <button
-              type="button"
-              onClick={() => openSendReport(dueReminder.monthKey)}
-              className="inline-flex items-center gap-1.5 px-gutter-md py-2 rounded-md bg-primary text-on-primary font-label text-label-md hover:opacity-95 transition-opacity"
-            >
-              <Send className="w-4 h-4" />
-              <span>Send Report</span>
-            </button>
-          </div>
-        </article>
       )}
 
       {/* Post-20th Unvisited Bible Students Reminder */}
