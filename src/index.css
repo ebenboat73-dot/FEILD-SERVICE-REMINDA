@@ -163,6 +163,32 @@ input[type="checkbox"].fs-checkbox {
   animation-play-state: paused;
 }
 
+@keyframes inactive-text-blink {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.32;
+  }
+}
+
+@keyframes inactive-row-blink {
+  0%, 100% {
+    background-color: rgba(186, 26, 26, 0.09);
+  }
+  50% {
+    background-color: rgba(186, 26, 26, 0.02);
+  }
+}
+
+.inactive-blink {
+  animation: inactive-text-blink 1.15s ease-in-out infinite;
+}
+
+.inactive-row-blink {
+  animation: inactive-row-blink 1.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

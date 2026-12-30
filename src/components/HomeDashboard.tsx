@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  BellOff,
   BellRing,
   CalendarPlus,
   CheckCircle2,
@@ -20,7 +22,6 @@ import {
   formatHoursDecimal,
   formatMonthFull,
   formatMonthFullYear,
-  formatMonthShortYear,
   formatRelativeDayLabel,
   formatReminderLabel,
   formatShortDateYear,
@@ -31,14 +32,15 @@ import {
   getCurrentMonthKey,
   getLastDayOfMonthISO,
   getMonthKeysInRange,
-  getMonthShortName,
   getServiceYearInfo,
+  getStudentInactivityStatus,
   getTodayISO,
   getUnvisitedStudentsForMonth,
   parseISODate,
   shiftMonthKey,
   timeInputToDisplay,
 } from '../utils/dateUtils';
+import { CumulativeProgressChart } from './CumulativeProgressChart';
 import { Modal } from './Modal';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -57,9 +59,6 @@ const DURATION_OPTIONS: { label: string; minutes: number }[] = [
   { label: '6 hours', minutes: 360 },
 ];
 
-const CHECKPOINT_DAYS = [1, 7, 14, 21, 28];
-const X_COORDS = [36, 104, 172, 240, 304];
-
 function getActivityDotColor(type: 'ministry' | 'study' | 'visit'): string {
   if (type === 'ministry') return 'bg-primary';
   if (type === 'study') return 'bg-secondary';
@@ -73,6 +72,7 @@ export const HomeDashboard: React.FC = () => {
     activities,
     addActivity,
     updateStudent,
+    ignoreStudentInactivity,
     preferences,
     updatePreferences,
     submittedReports,
@@ -95,7 +95,6 @@ export const HomeDashboard: React.FC = () => {
   );
 
   const [chartMonthKey, setChartMonthKey] = useState<string>(currentMonthKey);
-  const [selectedPointIdx, setSelectedPointIdx] = useState<number>(4);
   const [timerSetupOpen, setTimerSetupOpen] = useState(false);
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [unvisitedModalOpen, setUnvisitedModalOpen] = useState(false);
@@ -203,51 +202,6 @@ export const HomeDashboard: React.FC = () => {
           .join(' · ') || null,
       };
 
-  // Real cumulative chart series derived strictly from user-logged records
-  const chartData = useMemo(() => {
-    const monthRecords = records.filter((r) => r.date.startsWith(chartMonthKey));
-    const shortMonth = getMonthShortName(chartMonthKey);
-    const hoursArr: number[] = [];
-    const studiesArr: number[] = [];
-
-    for (const day of CHECKPOINT_DAYS) {
-      const upToDay = monthRecords.filter((r) => Number(r.date.slice(8, 10)) <= day);
-      const mins = upToDay.reduce((sum, r) => sum + r.durationMinutes, 0);
-      const bs = getBibleStudyStatsForRecords(upToDay, students).uniquePeopleCount;
-      hoursArr.push(Math.round((mins / 60) * 10) / 10);
-      studiesArr.push(bs);
-    }
-
-    const baseScale = Math.max(categoryGoals.monthlyGoal, ...hoursArr, 10);
-    const yMax = Math.ceil(baseScale / 10) * 10;
-
-    const hoursPts = hoursArr.map((h, i) => ({
-      x: X_COORDS[i],
-      y: Math.round((110 - (h / yMax) * 90) * 10) / 10,
-      val: h,
-    }));
-
-    const maxStudiesScale = Math.max(10, ...studiesArr);
-    const studiesPts = studiesArr.map((s, i) => ({
-      x: X_COORDS[i],
-      y: Math.round((110 - (s / maxStudiesScale) * 40) * 10) / 10,
-      val: s,
-    }));
-
-    return {
-      labels: CHECKPOINT_DAYS.map((d) => `${shortMonth} ${d}`),
-      hoursArr,
-      studiesArr,
-      hoursPts,
-      studiesPts,
-      yMax,
-      yMid: Math.round(yMax / 2),
-      hoursLine: hoursPts.map((p) => `${p.x},${p.y}`).join(' '),
-      studiesLine: studiesPts.map((p) => `${p.x},${p.y}`).join(' '),
-      hasAnyData: monthRecords.length > 0,
-    };
-  }, [records, students, chartMonthKey, categoryGoals.monthlyGoal]);
-
   const upcomingActivities = useMemo(() => {
     return [...activities]
       .filter((a) => !a.completed && a.date >= todayIso)
@@ -256,7 +210,6 @@ export const HomeDashboard: React.FC = () => {
   }, [activities, todayIso]);
 
   const currentMonthReportSent = Boolean(submittedReports[currentMonthKey]);
-  const activeIdx = Math.min(selectedPointIdx, chartData.labels.length - 1);
 
   // Post-20th unvisited Bible students reminder
   const dayOfMonth = parseISODate(todayIso).getDate();
@@ -270,6 +223,16 @@ export const HomeDashboard: React.FC = () => {
     dayOfMonth > 20 &&
     unvisitedStudents.length > 0 &&
     preferences.dismissedUnvisitedReminderMonth !== currentMonthKey;
+
+  const autoDeleteNoticeList = useMemo(() => {
+    return students
+      .map((student) => ({
+        student,
+        status: getStudentInactivityStatus(student, records, todayIso),
+      }))
+      .filter((item) => item.status.isInAutoDeleteNotice)
+      .sort((a, b) => a.status.daysLeftBeforeDelete - b.status.daysLeftBeforeDelete);
+  }, [students, records, todayIso]);
 
   const handleQuickScheduleVisit = (studentId: string, studentName: string, location: string) => {
     const displayTime = timeInputToDisplay(quickSchedTime);
@@ -335,6 +298,60 @@ export const HomeDashboard: React.FC = () => {
           </div>
           <ChevronRight className="w-5 h-5 text-on-secondary-container shrink-0" />
         </button>
+      )}
+
+      {/* 6-Month Auto-Delete Notice */}
+      {autoDeleteNoticeList.length > 0 && (
+        <article className="bg-error-container/70 border border-error/50 rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+          <div className="flex items-start gap-gutter-sm min-w-0">
+            <AlertTriangle className="w-[22px] h-[22px] text-error mt-0.5 shrink-0 inactive-blink" />
+            <div className="min-w-0">
+              <h2 className="font-title text-title-md text-error">
+                Auto-removal notice ({autoDeleteNoticeList.length})
+              </h2>
+              <p className="font-body text-body-md text-on-surface text-pretty">
+                No studies for nearly 6 months — these students will be automatically removed soon
+                unless studied with or kept:
+              </p>
+              <p className="font-label text-label-md text-error inactive-blink mt-1 tabular-nums">
+                {autoDeleteNoticeList
+                  .slice(0, 3)
+                  .map(({ student, status }) => {
+                    const d = status.daysLeftBeforeDelete;
+                    const label = d <= 0 ? 'today' : d === 1 ? '1 day' : `${d} days`;
+                    return `${student.name} (${label})`;
+                  })
+                  .join(', ')}
+                {autoDeleteNoticeList.length > 3
+                  ? ` + ${autoDeleteNoticeList.length - 3} more`
+                  : ''}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-gutter-sm">
+            {autoDeleteNoticeList.length === 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = autoDeleteNoticeList[0].student;
+                  ignoreStudentInactivity(target.id);
+                  showToast(`${target.name} kept on list. Alert ignored.`);
+                }}
+                className="inline-flex items-center gap-1.5 px-gutter-md py-2 rounded-md bg-surface-container-lowest text-on-surface font-label text-label-md border border-outline-variant hover:bg-surface-container-low transition-colors"
+              >
+                <BellOff className="w-4 h-4" />
+                <span>Keep Student</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setView('students')}
+              className="px-gutter-md py-2 rounded-md bg-error text-on-error font-label text-label-md hover:opacity-95 transition-opacity"
+            >
+              Review Students
+            </button>
+          </div>
+        </article>
       )}
 
       {/* Post-20th Unvisited Bible Students Reminder */}
@@ -560,140 +577,16 @@ export const HomeDashboard: React.FC = () => {
         </div>
       </section>
 
-      {/* Cumulative Progress Chart (Exactly TWO lines) */}
+      {/* Cumulative Progress Chart */}
       <section aria-labelledby="chart-heading">
-        <article className="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-md shadow-sm flex flex-col gap-gutter-sm">
-          <header className="flex items-center justify-between gap-gutter-sm">
-            <div className="min-w-0">
-              <h2 id="chart-heading" className="font-title text-title-md text-on-surface">
-                Cumulative Progress
-              </h2>
-              <p className="font-label text-label-md text-on-surface-variant tabular-nums">
-                {chartData.hasAnyData
-                  ? `${chartData.labels[activeIdx]}: ${chartData.hoursArr[activeIdx]} hrs · ${chartData.studiesArr[activeIdx]} ${chartData.studiesArr[activeIdx] === 1 ? 'study' : 'studies'}`
-                  : 'No records logged for this month yet'}
-              </p>
-            </div>
-            <label className="sr-only" htmlFor="period-select">
-              Reporting period
-            </label>
-            <select
-              id="period-select"
-              value={chartMonthKey}
-              onChange={(e) => {
-                setChartMonthKey(e.target.value);
-                setSelectedPointIdx(4);
-              }}
-              className="rounded-md border border-outline-variant bg-surface-container-low text-on-surface font-label text-label-md py-1.5 pl-3 pr-7 cursor-pointer"
-            >
-              {chartMonthOptions.map((key) => (
-                <option key={key} value={key}>
-                  {formatMonthShortYear(key)}
-                </option>
-              ))}
-            </select>
-          </header>
-
-          {/* Legend */}
-          <div className="flex items-center gap-gutter-md">
-            <div className="flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-full bg-secondary inline-block" />
-              <span className="font-label text-label-md text-on-surface">Ministry Hours</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-full bg-primary inline-block" />
-              <span className="font-label text-label-md text-on-surface">Bible Studies</span>
-            </div>
-          </div>
-
-          {/* Two-Line Interactive SVG Chart */}
-          <div className="w-full pt-1">
-            <svg
-              viewBox="0 0 320 140"
-              className="w-full h-40 overflow-visible"
-              role="img"
-              aria-label="Cumulative progress chart showing Ministry Hours and Bible Studies"
-            >
-              <line x1="28" y1="20" x2="310" y2="20" stroke="#E5E2DC" strokeWidth="1" strokeDasharray="3 3" />
-              <line x1="28" y1="65" x2="310" y2="65" stroke="#E5E2DC" strokeWidth="1" strokeDasharray="3 3" />
-              <line x1="28" y1="110" x2="310" y2="110" stroke="#E5E2DC" strokeWidth="1" />
-
-              <text x="20" y="24" textAnchor="end" className="fill-on-surface-variant text-[10px] font-label tabular-nums">
-                {chartData.yMax}
-              </text>
-              <text x="20" y="69" textAnchor="end" className="fill-on-surface-variant text-[10px] font-label tabular-nums">
-                {chartData.yMid}
-              </text>
-              <text x="20" y="114" textAnchor="end" className="fill-on-surface-variant text-[10px] font-label tabular-nums">
-                0
-              </text>
-
-              {CHECKPOINT_DAYS.map((day, idx) => (
-                <text
-                  key={day}
-                  x={X_COORDS[idx]}
-                  y="128"
-                  textAnchor="middle"
-                  className="fill-on-surface-variant text-[10px] font-label tabular-nums"
-                >
-                  {day}
-                </text>
-              ))}
-
-              <polyline
-                fill="none"
-                stroke="#277C78"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={chartData.hoursLine}
-              />
-              <polyline
-                fill="none"
-                stroke="#F9844A"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={chartData.studiesLine}
-              />
-
-              {chartData.hoursPts.map((pt, idx) => {
-                const isSelected = idx === activeIdx;
-                return (
-                  <circle
-                    key={`h-${idx}`}
-                    cx={pt.x}
-                    cy={pt.y}
-                    r={isSelected ? 5.5 : 4}
-                    fill="#277C78"
-                    stroke={isSelected ? '#FFFFFF' : 'none'}
-                    strokeWidth={isSelected ? 2 : 0}
-                    className="cursor-pointer"
-                    onClick={() => setSelectedPointIdx(idx)}
-                    onMouseEnter={() => setSelectedPointIdx(idx)}
-                  />
-                );
-              })}
-              {chartData.studiesPts.map((pt, idx) => {
-                const isSelected = idx === activeIdx;
-                return (
-                  <circle
-                    key={`s-${idx}`}
-                    cx={pt.x}
-                    cy={pt.y}
-                    r={isSelected ? 5.5 : 4}
-                    fill="#F9844A"
-                    stroke={isSelected ? '#FFFFFF' : 'none'}
-                    strokeWidth={isSelected ? 2 : 0}
-                    className="cursor-pointer"
-                    onClick={() => setSelectedPointIdx(idx)}
-                    onMouseEnter={() => setSelectedPointIdx(idx)}
-                  />
-                );
-              })}
-            </svg>
-          </div>
-        </article>
+        <CumulativeProgressChart
+          records={records}
+          students={students}
+          chartMonthKey={chartMonthKey}
+          monthOptions={chartMonthOptions}
+          onChangeMonth={setChartMonthKey}
+          monthlyGoal={categoryGoals.monthlyGoal}
+        />
       </section>
 
       {/* Upcoming Activities */}

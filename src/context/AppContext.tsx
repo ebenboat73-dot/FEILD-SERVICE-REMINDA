@@ -20,6 +20,7 @@ import {
   formatTimestampLabel,
   getActivityTimestampMs,
   getCurrentMonthKey,
+  getStudentInactivityStatus,
   getTodayISO,
   getUnvisitedStudentsForMonth,
   parseISODate,
@@ -164,6 +165,8 @@ interface AppContextValue {
   updateStudent: (id: string, patch: Partial<Omit<BibleStudent, 'id'>>) => void;
   toggleArchiveStudent: (id: string) => void;
   deleteStudent: (id: string) => void;
+  ignoreStudentInactivity: (id: string) => void;
+  restoreStudentInactivityAlert: (id: string) => void;
   logStudentStudy: (id: string, alsoLogRecord: boolean, notes?: string) => void;
   recordStudiesForStudents: (
     studentIds: string[],
@@ -252,6 +255,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [firedReminderIds, setFiredReminderIds] = useState<Record<string, boolean>>({});
   const [snoozedUntilMs, setSnoozedUntilMs] = useState<Record<string, number>>({});
   const [notifiedUnvisitedMonth, setNotifiedUnvisitedMonth] = useState<string | null>(null);
+  const [notifiedAutoDeleteKey, setNotifiedAutoDeleteKey] = useState<string | null>(null);
   const [customToneLoaded, setCustomToneLoaded] = useState(false);
 
   useEffect(() => {
@@ -428,6 +432,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setStudents((prev) => prev.filter((s) => s.id !== id));
   }, []);
 
+  const ignoreStudentInactivity = useCallback((id: string) => {
+    const today = getTodayISO();
+    setStudents((prev) =>
+      prev.map((s) =>
+        s.id === id
+          ? { ...s, inactivityIgnoredAt: today, autoDeleteNotifiedAt: undefined }
+          : s
+      )
+    );
+  }, []);
+
+  const restoreStudentInactivityAlert = useCallback((id: string) => {
+    setStudents((prev) =>
+      prev.map((s) =>
+        s.id === id
+          ? { ...s, inactivityIgnoredAt: undefined, autoDeleteNotifiedAt: undefined }
+          : s
+      )
+    );
+  }, []);
+
   const recordStudiesForStudents = useCallback(
     (studentIds: string[], date: string, notes?: string, recordId?: string) => {
       if (studentIds.length === 0) return;
@@ -454,6 +479,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             studiesRecorded: s.studiesRecorded + times,
             lastStudyLabel: timeLabel,
             studyHistory: [...newEntries, ...s.studyHistory],
+            inactivityIgnoredAt: undefined,
+            autoDeleteNotifiedAt: undefined,
           };
         })
       );
@@ -490,6 +517,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             studiesRecorded: Math.max(0, s.studiesRecorded - removedCount + newTimes),
             lastStudyLabel: updatedHistory[0]?.label,
             studyHistory: updatedHistory,
+            ...(newTimes > 0
+              ? { inactivityIgnoredAt: undefined, autoDeleteNotifiedAt: undefined }
+              : {}),
           };
         })
       );
@@ -724,6 +754,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     notifiedUnvisitedMonth,
   ]);
 
+  // Notice & automatic deletion after 6 months without studies (always gives at least 2 days notice)
+  useEffect(() => {
+    if (!idbHydrated || students.length === 0) return;
+    const todayIso = getTodayISO();
+
+    const toDeleteIds = new Set<string>();
+    const toDeleteNames: string[] = [];
+    const toMarkNotifiedIds = new Set<string>();
+    const noticeNames: string[] = [];
+
+    for (const s of students) {
+      const status = getStudentInactivityStatus(s, records, todayIso);
+      if (status.shouldAutoDelete) {
+        toDeleteIds.add(s.id);
+        toDeleteNames.push(s.name);
+      } else if (status.isInAutoDeleteNotice) {
+        noticeNames.push(s.name);
+        if (!s.autoDeleteNotifiedAt) {
+          toMarkNotifiedIds.add(s.id);
+        }
+      }
+    }
+
+    if (toDeleteIds.size > 0 || toMarkNotifiedIds.size > 0) {
+      setStudents((prev) =>
+        prev
+          .filter((s) => !toDeleteIds.has(s.id))
+          .map((s) =>
+            toMarkNotifiedIds.has(s.id) ? { ...s, autoDeleteNotifiedAt: todayIso } : s
+          )
+      );
+      if (toDeleteNames.length > 0) {
+        showToast(
+          toDeleteNames.length === 1
+            ? `Removed ${toDeleteNames[0]} after 6 months with no studies.`
+            : `Removed ${toDeleteNames.length} students after 6 months with no studies.`
+        );
+      }
+    }
+
+    if (noticeNames.length > 0) {
+      const key = `${todayIso}:${noticeNames.sort().join('|')}`;
+      if (notifiedAutoDeleteKey !== key) {
+        setNotifiedAutoDeleteKey(key);
+        showLocalNotification(
+          'Bible Student Removal Notice',
+          noticeNames.length === 1
+            ? `${noticeNames[0]} will be automatically removed after 6 months with no studies.`
+            : `${noticeNames.length} students will be automatically removed after 6 months with no studies.`
+        );
+      }
+    }
+  }, [idbHydrated, students, records, notifiedAutoDeleteKey, showToast]);
+
   const markReportSubmitted = useCallback(
     (report: Omit<SubmittedReport, 'sentAt'>) => {
       const entry: SubmittedReport = {
@@ -914,6 +998,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateStudent,
         toggleArchiveStudent,
         deleteStudent,
+        ignoreStudentInactivity,
+        restoreStudentInactivityAlert,
         logStudentStudy,
         recordStudiesForStudents,
         syncRecordStudies,

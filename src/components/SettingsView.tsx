@@ -1,12 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
-  Bug,
   CalendarClock,
   ChevronRight,
   Download,
-  Lightbulb,
-  MessageSquareHeart,
   Music,
   Send,
   Square,
@@ -34,6 +31,7 @@ import {
   setLiveAlarmVolume,
   stopAlarmSound,
 } from '../utils/alarm';
+import { CommunityFeedbackSection } from './CommunityFeedbackSection';
 import { Modal } from './Modal';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -624,66 +622,11 @@ export const SettingsView: React.FC = () => {
         </ul>
       </section>
 
-      {/* F. Feedback */}
-      <section aria-labelledby="feedback-heading" className="flex flex-col gap-gutter-xs">
-        <h2 id="feedback-heading" className="font-label text-label-md text-on-surface-variant px-1">
-          Feedback
-        </h2>
-        <ul className="bg-surface-container-lowest border border-outline-variant rounded-lg divide-y divide-outline-variant shadow-sm">
-          <li>
-            <button
-              type="button"
-              onClick={() => setFeedbackModal('rate')}
-              className="w-full px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm hover:bg-surface-container-low transition-colors text-left"
-            >
-              <div className="flex items-center gap-gutter-sm">
-                <Star className="w-5 h-5 text-primary shrink-0" />
-                <span className="font-body text-body-md text-on-surface">Rate the application</span>
-              </div>
-              <ChevronRight className="w-5 h-5 text-on-surface-variant shrink-0" />
-            </button>
-          </li>
-          <li>
-            <button
-              type="button"
-              onClick={() => setFeedbackModal('review')}
-              className="w-full px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm hover:bg-surface-container-low transition-colors text-left"
-            >
-              <div className="flex items-center gap-gutter-sm">
-                <MessageSquareHeart className="w-5 h-5 text-secondary shrink-0" />
-                <span className="font-body text-body-md text-on-surface">Submit a review</span>
-              </div>
-              <ChevronRight className="w-5 h-5 text-on-surface-variant shrink-0" />
-            </button>
-          </li>
-          <li>
-            <button
-              type="button"
-              onClick={() => setFeedbackModal('feature')}
-              className="w-full px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm hover:bg-surface-container-low transition-colors text-left"
-            >
-              <div className="flex items-center gap-gutter-sm">
-                <Lightbulb className="w-5 h-5 text-secondary shrink-0" />
-                <span className="font-body text-body-md text-on-surface">Suggest a feature</span>
-              </div>
-              <ChevronRight className="w-5 h-5 text-on-surface-variant shrink-0" />
-            </button>
-          </li>
-          <li>
-            <button
-              type="button"
-              onClick={() => setFeedbackModal('problem')}
-              className="w-full px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm hover:bg-surface-container-low transition-colors text-left"
-            >
-              <div className="flex items-center gap-gutter-sm">
-                <Bug className="w-5 h-5 text-on-surface-variant shrink-0" />
-                <span className="font-body text-body-md text-on-surface">Report a problem</span>
-              </div>
-              <ChevronRight className="w-5 h-5 text-on-surface-variant shrink-0" />
-            </button>
-          </li>
-        </ul>
-      </section>
+      {/* F. Community Feedback (Reviews, Suggestions, Likes & Comments) */}
+      <CommunityFeedbackSection
+        onReportProblem={() => setFeedbackModal('problem')}
+        showToast={showToast}
+      />
 
       {/* Preference Selection Modal */}
       <Modal

@@ -597,3 +597,120 @@ export function getLastDayOfMonthISO(monthKey: string): string {
   return toISODate(year, monthIndex, lastDay);
 }
 
+/**
+ * Adds whole calendar months to an ISO date (clamping day to month length).
+ */
+export function addMonthsISO(dateIso: string, months: number): string {
+  const dt = parseISODate(dateIso);
+  const targetYear = dt.getFullYear();
+  const targetMonthIndex = dt.getMonth() + months;
+  const normalized = new Date(targetYear, targetMonthIndex, 1);
+  const lastDay = new Date(normalized.getFullYear(), normalized.getMonth() + 1, 0).getDate();
+  const clampedDay = Math.min(dt.getDate(), lastDay);
+  return toISODate(normalized.getFullYear(), normalized.getMonth(), clampedDay);
+}
+
+/**
+ * Whole calendar day difference (toIso - fromIso) using UTC to avoid DST shifts.
+ */
+export function daysBetweenISO(fromIso: string, toIso: string): number {
+  const a = parseISODate(fromIso);
+  const b = parseISODate(toIso);
+  const utcA = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
+  const utcB = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
+  return Math.round((utcB - utcA) / (1000 * 60 * 60 * 24));
+}
+
+export const AUTO_DELETE_NOTICE_DAYS = 7;
+export const AUTO_DELETE_MIN_NOTICE_DAYS = 2;
+
+export function getStudentLastStudyDate(
+  student: { id: string; studyHistory?: { date: string }[] },
+  records: MinistryRecord[]
+): string | null {
+  let latest: string | null = null;
+  for (const rec of records) {
+    if (!rec.studentIds?.includes(student.id)) continue;
+    if (!latest || rec.date > latest) latest = rec.date;
+  }
+  for (const entry of student.studyHistory ?? []) {
+    if (!latest || entry.date > latest) latest = entry.date;
+  }
+  return latest;
+}
+
+export interface StudentInactivityStatus {
+  referenceDate: string;
+  lastStudyDate: string | null;
+  threeMonthDate: string;
+  sixMonthDate: string;
+  daysSinceLast: number;
+  daysUntilSixMonths: number;
+  daysLeftBeforeDelete: number;
+  isIgnored: boolean;
+  isThreeMonthsInactive: boolean;
+  isInAutoDeleteNotice: boolean;
+  shouldAutoDelete: boolean;
+}
+
+export function getStudentInactivityStatus(
+  student: {
+    id: string;
+    dateAdded: string;
+    archived?: boolean;
+    studyHistory?: { date: string }[];
+    inactivityIgnoredAt?: string;
+    autoDeleteNotifiedAt?: string;
+  },
+  records: MinistryRecord[],
+  todayIso: string
+): StudentInactivityStatus {
+  const lastStudyDate = getStudentLastStudyDate(student, records);
+  const referenceDate = lastStudyDate ?? student.dateAdded ?? todayIso;
+  const threeMonthDate = addMonthsISO(referenceDate, 3);
+  const sixMonthDate = addMonthsISO(referenceDate, 6);
+  const daysSinceLast = Math.max(0, daysBetweenISO(referenceDate, todayIso));
+  const daysUntilSixMonths = daysBetweenISO(todayIso, sixMonthDate);
+
+  const isIgnored = Boolean(
+    student.inactivityIgnoredAt && (!lastStudyDate || lastStudyDate <= student.inactivityIgnoredAt)
+  );
+
+  const isActive = !student.archived;
+  const isThreeMonthsInactive = isActive && !isIgnored && todayIso >= threeMonthDate;
+  const isInAutoDeleteNotice =
+    isActive && !isIgnored && daysUntilSixMonths <= AUTO_DELETE_NOTICE_DAYS;
+
+  let daysLeftBeforeDelete = daysUntilSixMonths;
+  if (daysUntilSixMonths <= 0) {
+    if (student.autoDeleteNotifiedAt) {
+      const daysNoticed = daysBetweenISO(student.autoDeleteNotifiedAt, todayIso);
+      daysLeftBeforeDelete = Math.max(0, AUTO_DELETE_MIN_NOTICE_DAYS - daysNoticed);
+    } else {
+      daysLeftBeforeDelete = AUTO_DELETE_MIN_NOTICE_DAYS;
+    }
+  }
+
+  const shouldAutoDelete =
+    isActive &&
+    !isIgnored &&
+    todayIso >= sixMonthDate &&
+    Boolean(student.autoDeleteNotifiedAt) &&
+    daysBetweenISO(student.autoDeleteNotifiedAt!, todayIso) >= AUTO_DELETE_MIN_NOTICE_DAYS;
+
+  return {
+    referenceDate,
+    lastStudyDate,
+    threeMonthDate,
+    sixMonthDate,
+    daysSinceLast,
+    daysUntilSixMonths,
+    daysLeftBeforeDelete,
+    isIgnored,
+    isThreeMonthsInactive,
+    isInAutoDeleteNotice,
+    shouldAutoDelete,
+  };
+}
+
+

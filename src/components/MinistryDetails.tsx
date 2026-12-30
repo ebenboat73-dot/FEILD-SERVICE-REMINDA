@@ -30,6 +30,7 @@ import {
   getCategoryGoals,
   getCategoryLabel,
   getCurrentMonthKey,
+  getLastDayOfMonthISO,
   getMonthKeysInRange,
   getServiceYearInfo,
   getTodayISO,
@@ -121,6 +122,11 @@ export const MinistryDetails: React.FC = () => {
   const [studyNewName, setStudyNewName] = useState('');
   const [studyNewLocation, setStudyNewLocation] = useState('');
   const [studyNotes, setStudyNotes] = useState('');
+
+  // Adjust Total Hours Modal
+  const [totalHoursModalOpen, setTotalHoursModalOpen] = useState(false);
+  const [adjustTotalHours, setAdjustTotalHours] = useState(0);
+  const [adjustTotalMinutes, setAdjustTotalMinutes] = useState(0);
 
   const serviceYear = useMemo(() => getServiceYearInfo(yearAnchorMonth), [yearAnchorMonth]);
   const categoryLabel = getCategoryLabel(preferences);
@@ -268,6 +274,84 @@ export const MinistryDetails: React.FC = () => {
       setFormNotes('');
     }
     setModalOpen(true);
+  };
+
+  const currentDisplayedTotalMinutes =
+    periodMode === 'monthly' ? minuteAccounting.availableMinutes : totals.minutes;
+  const minAdjustableTotalMinutes =
+    periodMode === 'monthly' ? minuteAccounting.carriedInMinutes : 0;
+
+  const openAdjustTotalHoursModal = () => {
+    setAdjustTotalHours(Math.floor(currentDisplayedTotalMinutes / 60));
+    setAdjustTotalMinutes(currentDisplayedTotalMinutes % 60);
+    setTotalHoursModalOpen(true);
+  };
+
+  const handleSaveTotalHours = () => {
+    const requestedTotal = Math.max(
+      minAdjustableTotalMinutes,
+      adjustTotalHours * 60 + adjustTotalMinutes
+    );
+    const delta = requestedTotal - currentDisplayedTotalMinutes;
+
+    if (delta === 0) {
+      setTotalHoursModalOpen(false);
+      return;
+    }
+
+    if (delta > 0) {
+      let targetDate = todayIso;
+      if (periodMode === 'monthly') {
+        targetDate = monthKey === currentMonthKey ? todayIso : getLastDayOfMonthISO(monthKey);
+      } else {
+        const syMonths = getMonthKeysInRange(serviceYear.startMonth, serviceYear.endMonth);
+        if (!syMonths.includes(currentMonthKey)) {
+          targetDate = getLastDayOfMonthISO(serviceYear.endMonth);
+        }
+      }
+      addRecord({
+        date: targetDate,
+        durationMinutes: delta,
+        initialCalls: 0,
+        returnVisits: 0,
+        bibleStudies: 0,
+        notes: 'Total hours adjustment',
+      });
+    } else {
+      let toSubtract = Math.abs(delta);
+      // Prefer adjusting prior adjustment-only records first, then newest records
+      const prioritized = [...filteredRecords].sort((a, b) => {
+        const aAdj = a.notes === 'Total hours adjustment' ? 0 : 1;
+        const bAdj = b.notes === 'Total hours adjustment' ? 0 : 1;
+        if (aAdj !== bAdj) return aAdj - bAdj;
+        return b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt);
+      });
+
+      for (const rec of prioritized) {
+        if (toSubtract <= 0) break;
+        if (rec.durationMinutes <= 0) continue;
+        const take = Math.min(rec.durationMinutes, toSubtract);
+        const remaining = rec.durationMinutes - take;
+        toSubtract -= take;
+
+        const isEmptyAdjustment =
+          rec.notes === 'Total hours adjustment' &&
+          remaining === 0 &&
+          rec.initialCalls === 0 &&
+          rec.returnVisits === 0 &&
+          rec.bibleStudies === 0 &&
+          (!rec.studentIds || rec.studentIds.length === 0);
+
+        if (isEmptyAdjustment) {
+          deleteRecord(rec.id);
+        } else {
+          updateRecord(rec.id, { durationMinutes: remaining });
+        }
+      }
+    }
+
+    setTotalHoursModalOpen(false);
+    showToast(`Total hours updated to ${formatDurationColon(requestedTotal)}.`);
   };
 
   const openAddStudiesModal = () => {
@@ -515,16 +599,21 @@ export const MinistryDetails: React.FC = () => {
       {/* Totals Summary Card */}
       <article className="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-md shadow-sm flex flex-col gap-gutter-md">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-md">
-          <div>
+          <button
+            type="button"
+            onClick={openAdjustTotalHoursModal}
+            aria-label="Adjust total hours recorded"
+            className="text-left rounded-md px-1.5 -mx-1.5 py-0.5 hover:bg-surface-container-low transition-colors cursor-pointer"
+          >
             <span className="font-label text-label-md text-on-surface-variant block">
               Ministry Hours
             </span>
-            <span className="font-headline text-headline-lg text-on-surface tabular-nums">
+            <span className="font-headline text-headline-lg text-on-surface tabular-nums underline decoration-outline-variant decoration-2 underline-offset-4">
               {periodMode === 'monthly'
                 ? formatDurationColon(minuteAccounting.availableMinutes)
                 : formatDurationColon(totals.minutes)}
             </span>
-          </div>
+          </button>
           <button
             type="button"
             onClick={scrollToBibleStudentsTab}
@@ -641,16 +730,14 @@ export const MinistryDetails: React.FC = () => {
               <Send className="w-4 h-4" />
               <span>Send Report</span>
             </button>
-            {filteredRecords.length > 0 && (
-              <button
-                type="button"
-                onClick={() => openAdjustModal(filteredRecords[0])}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface-container-low text-on-surface font-label text-label-md hover:bg-surface-container transition-colors whitespace-nowrap"
-              >
-                <SlidersHorizontal className="w-4 h-4" />
-                <span>Adjust</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={openAdjustTotalHoursModal}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface-container-low text-on-surface font-label text-label-md hover:bg-surface-container transition-colors whitespace-nowrap"
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              <span>Adjust</span>
+            </button>
             <button
               type="button"
               onClick={() => openAdjustModal()}
@@ -1045,9 +1132,14 @@ export const MinistryDetails: React.FC = () => {
               >
                 <Minus className="w-5 h-5" />
               </button>
-              <span className="w-10 text-center font-title text-title-lg tabular-nums">
-                {formHours}
-              </span>
+              <input
+                type="number"
+                min={0}
+                value={formHours}
+                onChange={(e) => setFormHours(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                aria-label="Hours"
+                className="w-16 min-h-[40px] px-2 rounded-md bg-surface-container-lowest border border-outline-variant text-center font-title text-title-lg tabular-nums"
+              />
               <button
                 type="button"
                 aria-label="Add 1 hour"
@@ -1279,6 +1371,121 @@ export const MinistryDetails: React.FC = () => {
             )}
           </div>
         </div>
+      </Modal>
+
+      {/* Adjust Total Hours Modal */}
+      <Modal
+        open={totalHoursModalOpen}
+        onClose={() => setTotalHoursModalOpen(false)}
+        title={`Adjust Total Hours · ${periodMode === 'monthly' ? formatMonthShortYear(monthKey) : serviceYear.label}`}
+        maxWidthClass="max-w-sm"
+      >
+        {(() => {
+          const requestedTotal = adjustTotalHours * 60 + adjustTotalMinutes;
+          const clampedTotal = Math.max(minAdjustableTotalMinutes, requestedTotal);
+          const delta = clampedTotal - currentDisplayedTotalMinutes;
+          const belowMin = requestedTotal < minAdjustableTotalMinutes;
+          return (
+            <div className="flex flex-col gap-gutter-md">
+              <div className="bg-surface-container-low rounded-md px-3 py-2.5 flex items-center justify-between">
+                <span className="font-label text-label-md text-on-surface-variant">
+                  Current total
+                </span>
+                <span className="font-title text-title-lg text-on-surface tabular-nums">
+                  {formatDurationColon(currentDisplayedTotalMinutes)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between bg-surface-container-low rounded-md p-gutter-sm">
+                <span className="font-label text-label-lg text-on-surface">Total Hours</span>
+                <div className="flex items-center gap-gutter-sm">
+                  <button
+                    type="button"
+                    aria-label="Subtract 1 hour from total"
+                    onClick={() => setAdjustTotalHours((h) => Math.max(0, h - 1))}
+                    className="w-10 h-10 rounded-md bg-surface-container-lowest border border-outline-variant flex items-center justify-center text-on-surface"
+                  >
+                    <Minus className="w-5 h-5" />
+                  </button>
+                  <input
+                    type="number"
+                    min={0}
+                    value={adjustTotalHours}
+                    onChange={(e) =>
+                      setAdjustTotalHours(Math.max(0, Math.floor(Number(e.target.value) || 0)))
+                    }
+                    aria-label="Total hours"
+                    className="w-16 min-h-[40px] px-2 rounded-md bg-surface-container-lowest border border-outline-variant text-center font-title text-title-lg tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Add 1 hour to total"
+                    onClick={() => setAdjustTotalHours((h) => h + 1)}
+                    className="w-10 h-10 rounded-md bg-surface-container-lowest border border-outline-variant flex items-center justify-center text-on-surface"
+                  >
+                    <Plus className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between bg-surface-container-low rounded-md p-gutter-sm">
+                <span className="font-label text-label-lg text-on-surface">Minutes</span>
+                <div className="flex items-center gap-gutter-sm">
+                  <button
+                    type="button"
+                    aria-label="Subtract 5 minutes from total"
+                    onClick={() => setAdjustTotalMinutes((m) => (m - 5 + 60) % 60)}
+                    className="w-10 h-10 rounded-md bg-surface-container-lowest border border-outline-variant flex items-center justify-center text-on-surface"
+                  >
+                    <Minus className="w-5 h-5" />
+                  </button>
+                  <span className="w-10 text-center font-title text-title-lg tabular-nums">
+                    {adjustTotalMinutes}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Add 5 minutes to total"
+                    onClick={() => setAdjustTotalMinutes((m) => (m + 5) % 60)}
+                    className="w-10 h-10 rounded-md bg-surface-container-lowest border border-outline-variant flex items-center justify-center text-on-surface"
+                  >
+                    <Plus className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              {periodMode === 'monthly' && minuteAccounting.carriedInMinutes > 0 && (
+                <p className="font-label text-label-sm text-on-surface-variant">
+                  Includes {minuteAccounting.carriedInMinutes}m carried in from {prevMonthShort}.
+                  Minimum for {formatMonthShortYear(monthKey)} is{' '}
+                  {formatDurationHM(minuteAccounting.carriedInMinutes)}.
+                </p>
+              )}
+
+              {belowMin && (
+                <p className="font-label text-label-sm text-error">
+                  Will be set to {formatDurationColon(minAdjustableTotalMinutes)} (cannot subtract
+                  carried-in minutes from {prevMonthShort}).
+                </p>
+              )}
+
+              <p className="font-label text-label-sm text-on-surface-variant bg-surface-container-low rounded-sm px-3 py-2 tabular-nums">
+                {delta === 0
+                  ? 'No change to total hours.'
+                  : delta > 0
+                    ? `Adjustment: +${formatDurationHM(delta)} (new total ${formatDurationColon(clampedTotal)})`
+                    : `Adjustment: -${formatDurationHM(Math.abs(delta))} (new total ${formatDurationColon(clampedTotal)})`}
+              </p>
+
+              <button
+                type="button"
+                onClick={handleSaveTotalHours}
+                className="w-full min-h-[48px] px-gutter-lg py-2.5 rounded-md bg-primary text-on-primary font-label text-label-lg hover:opacity-95 transition-opacity"
+              >
+                Save Total Hours
+              </button>
+            </div>
+          );
+        })()}
       </Modal>
     </>
   );

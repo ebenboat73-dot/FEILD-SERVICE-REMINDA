@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Archive,
+  BellOff,
   CalendarPlus,
   ChevronRight,
   Plus,
   RotateCcw,
   Search,
   Trash2,
+  AlertTriangle,
+  Archive,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BibleStudent } from '../types';
@@ -16,6 +18,7 @@ import {
   formatShortDateYear,
   getCurrentMonthKey,
   getLastDayOfMonthISO,
+  getStudentInactivityStatus,
   getTodayISO,
   getVisitedStudentIdsForMonth,
   parseISODate,
@@ -33,6 +36,8 @@ export const BibleStudents: React.FC = () => {
     updateStudent,
     toggleArchiveStudent,
     deleteStudent,
+    ignoreStudentInactivity,
+    restoreStudentInactivityAlert,
     logStudentStudy,
     addActivity,
     navigateToCalendarDate,
@@ -60,6 +65,32 @@ export const BibleStudents: React.FC = () => {
         .sort((a, b) => a.name.localeCompare(b.name)),
     [students, visitedThisMonth]
   );
+
+  const inactivityById = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof getStudentInactivityStatus>>();
+    for (const s of students) {
+      map.set(s.id, getStudentInactivityStatus(s, records, todayIso));
+    }
+    return map;
+  }, [students, records, todayIso]);
+
+  const autoDeleteNoticeStudents = useMemo(
+    () =>
+      students
+        .filter((s) => inactivityById.get(s.id)?.isInAutoDeleteNotice)
+        .sort((a, b) => {
+          const da = inactivityById.get(a.id)?.daysLeftBeforeDelete ?? 99;
+          const db = inactivityById.get(b.id)?.daysLeftBeforeDelete ?? 99;
+          return da - db || a.name.localeCompare(b.name);
+        }),
+    [students, inactivityById]
+  );
+
+  const formatDeleteCountdown = (daysLeft: number): string => {
+    if (daysLeft <= 0) return 'scheduled for removal today';
+    if (daysLeft === 1) return 'removes in 1 day';
+    return `removes in ${daysLeft} days`;
+  };
 
   const [query, setQuery] = useState('');
   const [filterMode, setFilterMode] = useState<'active' | 'archived'>('active');
@@ -204,6 +235,69 @@ export const BibleStudents: React.FC = () => {
         </button>
       </header>
 
+      {/* 6-Month Auto-Delete Advance Notice Banner */}
+      {autoDeleteNoticeStudents.length > 0 && (
+        <article className="bg-error-container/70 border border-error/50 rounded-lg p-gutter-md flex flex-col gap-2.5">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-5 h-5 text-error mt-0.5 shrink-0 inactive-blink" />
+            <div className="min-w-0">
+              <h2 className="font-title text-title-md text-error">
+                Auto-removal notice ({autoDeleteNoticeStudents.length})
+              </h2>
+              <p className="font-body text-body-md text-on-surface text-pretty">
+                These students have had no studies for nearly 6 months and will be removed
+                automatically unless you study with them or choose Keep:
+              </p>
+            </div>
+          </div>
+          <ul className="flex flex-col gap-1.5">
+            {autoDeleteNoticeStudents.map((s) => {
+              const st = inactivityById.get(s.id);
+              const daysLeft = st?.daysLeftBeforeDelete ?? 0;
+              return (
+                <li
+                  key={s.id}
+                  className="bg-surface-container-lowest/90 border border-error/30 rounded-md px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <span className="font-title text-title-md text-error inactive-blink block truncate">
+                      {s.name}
+                    </span>
+                    <span className="font-label text-label-sm text-error tabular-nums">
+                      {formatDeleteCountdown(daysLeft)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        ignoreStudentInactivity(s.id);
+                        showToast(`${s.name} kept on list. Alert ignored.`);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface font-label text-label-sm hover:bg-surface-container-low"
+                    >
+                      <BellOff className="w-3.5 h-3.5" />
+                      <span>Keep</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        deleteStudent(s.id);
+                        showToast(`${s.name} removed.`);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-error text-on-error font-label text-label-sm hover:opacity-95"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </article>
+      )}
+
       {/* Post-20th Unvisited Students Reminder Strip */}
       {isAfter20th && unvisitedActive.length > 0 && (
         <article className="bg-error-container/50 border border-error/30 rounded-lg p-gutter-md flex flex-col gap-2">
@@ -291,41 +385,93 @@ export const BibleStudents: React.FC = () => {
           </li>
         ) : (
           filtered.map((student) => {
+            const inactivity = inactivityById.get(student.id);
+            const isThreeMonthAlert = Boolean(inactivity?.isThreeMonthsInactive);
+            const isAutoDeleteNotice = Boolean(inactivity?.isInAutoDeleteNotice);
             const isUnvisitedAlert =
               isAfter15th && !student.archived && !visitedThisMonth.has(student.id);
+            const isRedName = isThreeMonthAlert || isUnvisitedAlert;
             return (
-              <li key={student.id}>
-                <button
-                  type="button"
-                  onClick={() => openProfile(student)}
-                  className="w-full px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm hover:bg-surface-container-low transition-colors text-left"
-                >
-                  <div className="flex flex-col gap-0.5 min-w-0">
-                    <span
-                      className={`font-title text-title-md ${
-                        isUnvisitedAlert ? 'text-error' : 'text-on-surface'
-                      }`}
-                    >
-                      {student.name}
-                    </span>
-                    <span className="font-body text-body-md text-on-surface-variant tabular-nums">
-                      {student.studiesRecorded}{' '}
-                      {student.studiesRecorded === 1 ? 'study' : 'studies'} recorded
-                      {student.lastStudyLabel ? ` · Last: ${student.lastStudyLabel}` : ''}
-                    </span>
-                    {isUnvisitedAlert && (
-                      <span className="font-label text-label-sm text-error">
-                        Not visited yet in {formatMonthFull(currentMonthKey)}
+              <li
+                key={student.id}
+                className={isThreeMonthAlert ? 'inactive-row-blink' : undefined}
+              >
+                <div className="px-gutter-md py-3.5 flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openProfile(student)}
+                    className="w-full flex items-center justify-between gap-gutter-sm hover:opacity-90 transition-opacity text-left"
+                  >
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <span
+                        className={`font-title text-title-md ${
+                          isThreeMonthAlert
+                            ? 'text-error inactive-blink'
+                            : isRedName
+                              ? 'text-error'
+                              : 'text-on-surface'
+                        }`}
+                      >
+                        {student.name}
                       </span>
-                    )}
-                    {student.nextStudyLabel && !student.archived && (
-                      <span className="font-label text-label-sm text-secondary tabular-nums">
-                        Next: {student.nextStudyLabel}
+                      <span className="font-body text-body-md text-on-surface-variant tabular-nums">
+                        {student.studiesRecorded}{' '}
+                        {student.studiesRecorded === 1 ? 'study' : 'studies'} recorded
+                        {student.lastStudyLabel ? ` · Last: ${student.lastStudyLabel}` : ''}
                       </span>
-                    )}
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-on-surface-variant shrink-0" />
-                </button>
+                      {isThreeMonthAlert && (
+                        <span className="font-label text-label-sm text-error inactive-blink tabular-nums">
+                          {isAutoDeleteNotice && inactivity
+                            ? `No study for nearly 6 months · ${formatDeleteCountdown(inactivity.daysLeftBeforeDelete)}`
+                            : 'No study for 3+ months'}
+                        </span>
+                      )}
+                      {!isThreeMonthAlert && isUnvisitedAlert && (
+                        <span className="font-label text-label-sm text-error">
+                          Not visited yet in {formatMonthFull(currentMonthKey)}
+                        </span>
+                      )}
+                      {inactivity?.isIgnored && !student.archived && (
+                        <span className="font-label text-label-sm text-on-surface-variant">
+                          Inactivity alert ignored · Kept on list
+                        </span>
+                      )}
+                      {student.nextStudyLabel && !student.archived && (
+                        <span className="font-label text-label-sm text-secondary tabular-nums">
+                          Next: {student.nextStudyLabel}
+                        </span>
+                      )}
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-on-surface-variant shrink-0" />
+                  </button>
+
+                  {isThreeMonthAlert && (
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          ignoreStudentInactivity(student.id);
+                          showToast(`${student.name} kept on list. Alert ignored.`);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface font-label text-label-sm hover:bg-surface-container-low transition-colors"
+                      >
+                        <BellOff className="w-3.5 h-3.5" />
+                        <span>Ignore &amp; Keep</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          deleteStudent(student.id);
+                          showToast(`${student.name} removed.`);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-error text-on-error font-label text-label-sm hover:opacity-95 transition-opacity"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete Student</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
               </li>
             );
           })
@@ -423,6 +569,70 @@ export const BibleStudents: React.FC = () => {
                 </span>
               </div>
             </div>
+
+            {(() => {
+              const selInactivity = inactivityById.get(selectedStudent.id);
+              if (selInactivity?.isThreeMonthsInactive) {
+                return (
+                  <div className="bg-error-container/70 border border-error/40 rounded-md p-3 flex flex-col gap-2">
+                    <p className="font-label text-label-md text-error inactive-blink">
+                      {selInactivity.isInAutoDeleteNotice
+                        ? `No study for nearly 6 months · ${formatDeleteCountdown(selInactivity.daysLeftBeforeDelete)}`
+                        : 'No studies recorded for 3+ months.'}
+                    </p>
+                    <p className="font-body text-body-md text-on-surface">
+                      Record a study to clear this warning, choose Ignore to keep this student on
+                      your list, or delete them.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          ignoreStudentInactivity(selectedStudent.id);
+                          showToast(`${selectedStudent.name} kept on list. Alert ignored.`);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface font-label text-label-sm"
+                      >
+                        <BellOff className="w-3.5 h-3.5" />
+                        <span>Ignore &amp; Keep</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          deleteStudent(selectedStudent.id);
+                          setSelectedId(null);
+                          showToast(`${selectedStudent.name} removed.`);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-error text-on-error font-label text-label-sm"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete Student</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+              if (selInactivity?.isIgnored && !selectedStudent.archived) {
+                return (
+                  <div className="bg-surface-container-low border border-outline-variant rounded-md px-3 py-2 flex items-center justify-between gap-2">
+                    <span className="font-label text-label-sm text-on-surface-variant">
+                      Inactivity alert ignored · Kept on list
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        restoreStudentInactivityAlert(selectedStudent.id);
+                        showToast('Inactivity alert turned back on.');
+                      }}
+                      className="font-label text-label-sm text-secondary hover:underline whitespace-nowrap"
+                    >
+                      Restore alert
+                    </button>
+                  </div>
+                );
+              }
+              return null;
+            })()}
 
             <div className="flex flex-col gap-2 text-body-md">
               {selectedStudent.contact && (

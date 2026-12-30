@@ -1,0 +1,238 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net — default deny everything not explicitly permitted below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidFeedbackPost(data) {
+      return data.keys().hasAll([
+          'authorId',
+          'authorName',
+          'kind',
+          'rating',
+          'message',
+          'likesCount',
+          'commentsCount',
+          'lastCommentId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'authorId',
+          'authorName',
+          'kind',
+          'rating',
+          'message',
+          'likesCount',
+          'commentsCount',
+          'lastCommentId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.authorId)
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 50
+        && data.kind is string
+        && data.kind in ['review', 'suggestion']
+        && data.rating is int
+        && (
+          (data.kind == 'review' && data.rating >= 1 && data.rating <= 5)
+          || (data.kind == 'suggestion' && data.rating == 0)
+        )
+        && data.message is string
+        && data.message.size() >= 3
+        && data.message.size() <= 1000
+        && data.likesCount is int
+        && data.likesCount >= 0
+        && data.commentsCount is int
+        && data.commentsCount >= 0
+        && data.lastCommentId is string
+        && data.lastCommentId.size() <= 128
+        && data.lastCommentId.matches('^[a-zA-Z0-9_\\-]*$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeedbackLike(data) {
+      return data.keys().hasAll(['userId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'createdAt'])
+        && isValidId(data.userId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFeedbackComment(data) {
+      return data.keys().hasAll(['authorId', 'authorName', 'message', 'createdAt'])
+        && data.keys().hasOnly(['authorId', 'authorName', 'message', 'createdAt'])
+        && isValidId(data.authorId)
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 50
+        && data.message is string
+        && data.message.size() >= 1
+        && data.message.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    // ---------- /feedbackPosts/{postId} ----------
+    match /feedbackPosts/{postId} {
+      // Public reviews & suggestions contain zero PII (only display name and message).
+      allow get: if isValidId(postId) && existing().kind in ['review', 'suggestion'];
+      allow list: if resource.data.kind in ['review', 'suggestion']
+        && request.query.limit != null
+        && request.query.limit <= 50;
+
+      allow create: if isVerifiedUser()
+        && isValidId(postId)
+        && isValidFeedbackPost(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().likesCount == 0
+        && incoming().commentsCount == 0
+        && incoming().lastCommentId == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(postId)
+        && isValidFeedbackPost(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Author edits their own review/suggestion message or rating
+          (
+            existing().authorId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['message', 'rating', 'updatedAt'])
+          )
+          // Action 2: Authenticated user atomically adds their like
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && incoming().likesCount == existing().likesCount + 1
+            && !exists(/databases/$(database)/documents/feedbackPosts/$(postId)/likes/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/feedbackPosts/$(postId)/likes/$(request.auth.uid))
+          )
+          // Action 3: Authenticated user atomically removes their like
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && existing().likesCount > 0
+            && incoming().likesCount == existing().likesCount - 1
+            && exists(/databases/$(database)/documents/feedbackPosts/$(postId)/likes/$(request.auth.uid))
+            && !existsAfter(/databases/$(database)/documents/feedbackPosts/$(postId)/likes/$(request.auth.uid))
+          )
+          // Action 4: Authenticated user atomically adds a comment
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'lastCommentId', 'updatedAt'])
+            && isValidId(incoming().lastCommentId)
+            && incoming().commentsCount == existing().commentsCount + 1
+            && !exists(/databases/$(database)/documents/feedbackPosts/$(postId)/comments/$(incoming().lastCommentId))
+            && existsAfter(/databases/$(database)/documents/feedbackPosts/$(postId)/comments/$(incoming().lastCommentId))
+          )
+          // Action 5: Comment author atomically deletes their own comment
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'lastCommentId', 'updatedAt'])
+            && isValidId(incoming().lastCommentId)
+            && existing().commentsCount > 0
+            && incoming().commentsCount == existing().commentsCount - 1
+            && exists(/databases/$(database)/documents/feedbackPosts/$(postId)/comments/$(incoming().lastCommentId))
+            && !existsAfter(/databases/$(database)/documents/feedbackPosts/$(postId)/comments/$(incoming().lastCommentId))
+            && get(/databases/$(database)/documents/feedbackPosts/$(postId)/comments/$(incoming().lastCommentId)).data.authorId == request.auth.uid
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(postId)
+        && existing().authorId == request.auth.uid;
+
+      // ---------- /feedbackPosts/{postId}/likes/{userId} ----------
+      match /likes/{userId} {
+        allow get: if isSignedIn()
+          && isValidId(postId)
+          && isValidId(userId)
+          && userId == request.auth.uid;
+
+        allow list: if isSignedIn()
+          && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(postId)
+          && isValidId(userId)
+          && userId == request.auth.uid
+          && isValidFeedbackLike(incoming())
+          && incoming().userId == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/feedbackPosts/$(postId))
+          && getAfter(/databases/$(database)/documents/feedbackPosts/$(postId)).data.likesCount
+             == get(/databases/$(database)/documents/feedbackPosts/$(postId)).data.likesCount + 1;
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(postId)
+          && isValidId(userId)
+          && userId == request.auth.uid
+          && exists(/databases/$(database)/documents/feedbackPosts/$(postId))
+          && getAfter(/databases/$(database)/documents/feedbackPosts/$(postId)).data.likesCount
+             == get(/databases/$(database)/documents/feedbackPosts/$(postId)).data.likesCount - 1;
+      }
+
+      // ---------- /feedbackPosts/{postId}/comments/{commentId} ----------
+      match /comments/{commentId} {
+        allow get: if isValidId(postId)
+          && isValidId(commentId)
+          && exists(/databases/$(database)/documents/feedbackPosts/$(postId));
+
+        allow list: if exists(/databases/$(database)/documents/feedbackPosts/$(postId))
+          && request.query.limit != null
+          && request.query.limit <= 50;
+
+        allow create: if isVerifiedUser()
+          && isValidId(postId)
+          && isValidId(commentId)
+          && isValidFeedbackComment(incoming())
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/feedbackPosts/$(postId))
+          && getAfter(/databases/$(database)/documents/feedbackPosts/$(postId)).data.commentsCount
+             == get(/databases/$(database)/documents/feedbackPosts/$(postId)).data.commentsCount + 1
+          && getAfter(/databases/$(database)/documents/feedbackPosts/$(postId)).data.lastCommentId == commentId;
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(postId)
+          && isValidId(commentId)
+          && existing().authorId == request.auth.uid
+          && exists(/databases/$(database)/documents/feedbackPosts/$(postId))
+          && getAfter(/databases/$(database)/documents/feedbackPosts/$(postId)).data.commentsCount
+             == get(/databases/$(database)/documents/feedbackPosts/$(postId)).data.commentsCount - 1
+          && getAfter(/databases/$(database)/documents/feedbackPosts/$(postId)).data.lastCommentId == commentId;
+      }
+    }
+  }
+}

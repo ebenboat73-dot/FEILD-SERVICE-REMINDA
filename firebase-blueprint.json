@@ -1,0 +1,141 @@
+{
+  "entities": {
+    "FeedbackPost": {
+      "title": "FeedbackPost",
+      "description": "A public community review or feature suggestion submitted by a signed-in user (no email or PII stored).",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the post author."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "Public display name chosen by the author."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["review", "suggestion"],
+          "description": "Whether this entry is a user review or a feature suggestion."
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Star rating from 1 to 5 for reviews, or 0 for suggestions."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 1000,
+          "description": "Main body text of the review or suggestion."
+        },
+        "likesCount": {
+          "type": "integer",
+          "description": "Total number of likes maintained atomically via the likes subcollection."
+        },
+        "commentsCount": {
+          "type": "integer",
+          "description": "Total number of comments maintained atomically via the comments subcollection."
+        },
+        "lastCommentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "ID of the most recently added or deleted comment, used by security rules to enforce atomic commentsCount updates."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "authorId",
+        "authorName",
+        "kind",
+        "rating",
+        "message",
+        "likesCount",
+        "commentsCount",
+        "lastCommentId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FeedbackLike": {
+      "title": "FeedbackLike",
+      "description": "Per-user like marker document keyed by the user's UID.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who liked the post."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when liked."
+        }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "FeedbackComment": {
+      "title": "FeedbackComment",
+      "description": "A public comment replying to a review or suggestion (no email or PII stored).",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the comment author."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "Public display name of the commenter."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Text content of the comment."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when posted."
+        }
+      },
+      "required": ["authorId", "authorName", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/feedbackPosts/{postId}": {
+      "schema": { "$ref": "#/entities/FeedbackPost" },
+      "description": "Public community reviews and feature suggestions with atomic like and comment counters."
+    },
+    "/feedbackPosts/{postId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/FeedbackLike" },
+      "description": "Individual like records keyed by UID so each user can like a post at most once."
+    },
+    "/feedbackPosts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/FeedbackComment" },
+      "description": "Comments attached to a review or suggestion."
+    }
+  }
+}

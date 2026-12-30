@@ -56,6 +56,8 @@ export interface BibleStudent {
   lastStudyLabel?: string;
   nextStudyLabel?: string;
   studyHistory: StudyHistoryEntry[];
+  inactivityIgnoredAt?: string; // YYYY-MM-DD when user chose to ignore red/blinking alert & keep student
+  autoDeleteNotifiedAt?: string; // YYYY-MM-DD when user was first shown the 6-month auto-delete notice
 }
 
 export interface ScheduledActivity {
