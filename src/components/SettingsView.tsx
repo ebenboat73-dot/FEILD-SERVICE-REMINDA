@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BellOff,
+  BellRing,
   BookOpen,
   CalendarClock,
   ChevronRight,
@@ -27,7 +29,6 @@ import { getCategoryLabel, getCurrentMonthKey } from '../utils/dateUtils';
 import {
   ALARM_TONE_OPTIONS,
   previewAlarmTone,
-  requestNotificationPermission,
   setLiveAlarmVolume,
   stopAlarmSound,
 } from '../utils/alarm';
@@ -58,6 +59,9 @@ export const SettingsView: React.FC = () => {
     triggerTestReminder,
     saveCustomAlarmTone,
     clearCustomAlarmTone,
+    notificationPermission,
+    openNotificationPrompt,
+    requestPhoneNotifications,
     submitFeedback,
     showToast,
   } = useApp();
@@ -153,15 +157,8 @@ export const SettingsView: React.FC = () => {
     e.target.value = '';
   };
 
-  const handleEnableNotifications = async () => {
-    const perm = await requestNotificationPermission();
-    if (perm === 'granted') {
-      showToast('Browser reminders enabled.');
-    } else if (perm === 'unsupported') {
-      showToast('Browser notifications are not supported here.');
-    } else {
-      showToast('Notification permission was not granted.');
-    }
+  const handleEnableNotifications = () => {
+    void requestPhoneNotifications();
   };
 
   const handleSubmitFeedback = (e: React.FormEvent) => {
@@ -440,24 +437,63 @@ export const SettingsView: React.FC = () => {
           <h2 id="notif-heading" className="font-label text-label-md text-on-surface-variant">
             Notifications
           </h2>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={triggerTestReminder}
-              className="font-label text-label-sm text-primary hover:underline"
-            >
-              Test reminder
-            </button>
-            <button
-              type="button"
-              onClick={handleEnableNotifications}
-              className="font-label text-label-sm text-secondary hover:underline"
-            >
-              Enable device alerts
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={triggerTestReminder}
+            className="font-label text-label-sm text-primary hover:underline"
+          >
+            Test reminder
+          </button>
         </div>
         <ul className="bg-surface-container-lowest border border-outline-variant rounded-lg divide-y divide-outline-variant shadow-sm">
+          <li className="px-gutter-md py-3.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              {notificationPermission === 'granted' ? (
+                <BellRing className="w-4 h-4 text-positive shrink-0 mt-0.5" />
+              ) : notificationPermission === 'denied' ? (
+                <BellOff className="w-4 h-4 text-error shrink-0 mt-0.5" />
+              ) : (
+                <BellRing className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+              )}
+              <div className="min-w-0">
+                <span className="font-body text-body-md text-on-surface block">
+                  Phone notifications
+                </span>
+                <span className="font-label text-label-sm text-on-surface-variant block">
+                  {notificationPermission === 'granted'
+                    ? 'Enabled on this device'
+                    : notificationPermission === 'denied'
+                      ? 'Blocked in browser or phone settings'
+                      : notificationPermission === 'unsupported'
+                        ? 'Not supported in this browser — export events to your phone calendar'
+                        : 'Not enabled yet — reminders currently show inside the app only'}
+                </span>
+              </div>
+            </div>
+            {notificationPermission === 'default' && (
+              <button
+                type="button"
+                onClick={handleEnableNotifications}
+                className="px-3 py-1.5 rounded-md bg-primary text-on-primary font-label text-label-sm hover:opacity-95 transition-opacity whitespace-nowrap shrink-0"
+              >
+                Allow Phone Notifications
+              </button>
+            )}
+            {notificationPermission === 'denied' && (
+              <button
+                type="button"
+                onClick={openNotificationPrompt}
+                className="font-label text-label-sm text-secondary hover:underline whitespace-nowrap shrink-0"
+              >
+                How to enable
+              </button>
+            )}
+            {notificationPermission === 'granted' && (
+              <span className="font-label text-label-sm text-positive whitespace-nowrap shrink-0">
+                Enabled
+              </span>
+            )}
+          </li>
           <li className="px-gutter-md py-3 flex items-center justify-between gap-gutter-sm">
             <span className="font-body text-body-md text-on-surface">Ministry reminders</span>
             <input
@@ -484,7 +520,7 @@ export const SettingsView: React.FC = () => {
                 Monthly report reminder
               </span>
               <span className="font-label text-label-sm text-on-surface-variant block">
-                Shows on the last day of the month and stays at the top until sent
+                Starts on the 30th/31st (or last day of Feb) and keeps reminding until sent or marked already sent
               </span>
             </div>
             <input

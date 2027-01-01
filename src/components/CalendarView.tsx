@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
   Bell,
+  BellOff,
+  BellRing,
+  CalendarPlus,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -24,6 +27,7 @@ import {
   timeInputToDisplay,
   toISODate,
 } from '../utils/dateUtils';
+import { downloadActivityAsICS } from '../utils/calendarExport';
 import { Modal } from './Modal';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -48,6 +52,9 @@ export const CalendarView: React.FC = () => {
     clearCompletedActivities,
     preferences,
     openStudentProfile,
+    notificationPermission,
+    openNotificationPrompt,
+    requestPhoneNotifications,
     showToast,
   } = useApp();
 
@@ -220,6 +227,15 @@ export const CalendarView: React.FC = () => {
     showToast('Completed schedule deleted.');
   };
 
+  const handleExportToPhoneCalendar = (act: ScheduledActivity) => {
+    const ok = downloadActivityAsICS(act, preferences.notifications.defaultReminderMinutes);
+    if (ok) {
+      showToast('Calendar file saved. Open it to add the alarm to your phone calendar.');
+    } else {
+      showToast('Could not export this activity time to your phone calendar.');
+    }
+  };
+
   return (
     <>
       {/* Header */}
@@ -263,6 +279,42 @@ export const CalendarView: React.FC = () => {
           </button>
         </div>
       </header>
+
+      {/* Phone Notifications Prompt Banner */}
+      {notificationPermission === 'default' && (
+        <div className="bg-primary-container/60 border border-primary/25 rounded-lg px-gutter-md py-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <BellRing className="w-4 h-4 text-primary shrink-0" />
+            <p className="font-body text-body-sm text-on-surface">
+              Allow phone notifications so reminders reach you outside the app.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void requestPhoneNotifications()}
+            className="px-3 py-1.5 rounded-md bg-primary text-on-primary font-label text-label-sm hover:opacity-95 transition-opacity whitespace-nowrap shrink-0"
+          >
+            Allow
+          </button>
+        </div>
+      )}
+      {notificationPermission === 'denied' && (
+        <div className="bg-surface-container-low border border-outline-variant rounded-lg px-gutter-md py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <BellOff className="w-4 h-4 text-error shrink-0" />
+            <p className="font-label text-label-sm text-on-surface-variant">
+              Phone notifications are blocked in browser settings.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={openNotificationPrompt}
+            className="font-label text-label-sm text-secondary hover:underline whitespace-nowrap shrink-0"
+          >
+            How to enable
+          </button>
+        </div>
+      )}
 
       {/* Monthly Calendar Card */}
       <article className="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-md shadow-sm flex flex-col gap-gutter-md">
@@ -401,6 +453,15 @@ export const CalendarView: React.FC = () => {
                         </p>
                       </button>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => handleExportToPhoneCalendar(act)}
+                      aria-label={`Save ${act.title} to phone calendar`}
+                      title="Save alarm to phone calendar (.ics)"
+                      className="inline-flex items-center justify-center w-9 h-9 rounded-md text-secondary hover:bg-secondary-container/60 transition-colors shrink-0"
+                    >
+                      <CalendarPlus className="w-4 h-4" />
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -659,6 +720,45 @@ export const CalendarView: React.FC = () => {
             />
           </label>
 
+          <div className="flex items-center justify-between gap-2 rounded-md bg-surface-container-low border border-outline-variant px-3 py-2">
+            <div className="flex items-center gap-2 min-w-0">
+              {notificationPermission === 'granted' ? (
+                <BellRing className="w-4 h-4 text-positive shrink-0" />
+              ) : notificationPermission === 'denied' ? (
+                <BellOff className="w-4 h-4 text-error shrink-0" />
+              ) : (
+                <Bell className="w-4 h-4 text-primary shrink-0" />
+              )}
+              <span className="font-label text-label-sm text-on-surface-variant truncate">
+                {notificationPermission === 'granted'
+                  ? 'Phone notifications enabled'
+                  : notificationPermission === 'denied'
+                    ? 'Phone notifications blocked in settings'
+                    : notificationPermission === 'unsupported'
+                      ? 'Phone notifications unavailable here'
+                      : 'Phone notifications not enabled yet'}
+              </span>
+            </div>
+            {notificationPermission === 'default' && (
+              <button
+                type="button"
+                onClick={() => void requestPhoneNotifications()}
+                className="font-label text-label-sm text-primary hover:underline whitespace-nowrap shrink-0"
+              >
+                Allow
+              </button>
+            )}
+            {notificationPermission === 'denied' && (
+              <button
+                type="button"
+                onClick={openNotificationPrompt}
+                className="font-label text-label-sm text-secondary hover:underline whitespace-nowrap shrink-0"
+              >
+                Fix
+              </button>
+            )}
+          </div>
+
           <div className="flex flex-col gap-gutter-xs pt-1">
             <button
               type="submit"
@@ -667,14 +767,24 @@ export const CalendarView: React.FC = () => {
               {editingActivity ? 'Save Changes' : 'Add to Schedule'}
             </button>
             {editingActivity && (
-              <button
-                type="button"
-                onClick={handleDeleteActivity}
-                className="w-full inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-md text-error font-label text-label-md hover:bg-error-container/50 transition-colors"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>Delete Activity</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleExportToPhoneCalendar(editingActivity)}
+                  className="w-full inline-flex items-center justify-center gap-1.5 min-h-[42px] rounded-md border border-outline-variant bg-surface-container-low text-on-surface font-label text-label-md hover:bg-surface-container transition-colors"
+                >
+                  <CalendarPlus className="w-4 h-4 text-secondary" />
+                  <span>Save to Phone Calendar (.ics)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteActivity}
+                  className="w-full inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-md text-error font-label text-label-md hover:bg-error-container/50 transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Delete Activity</span>
+                </button>
+              </>
             )}
           </div>
         </form>

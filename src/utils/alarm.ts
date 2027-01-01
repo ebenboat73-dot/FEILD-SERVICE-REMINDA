@@ -347,6 +347,11 @@ export function stopAlarmSound() {
   }
 }
 
+export function getNotificationPermissionStatus(): NotificationPermission | 'unsupported' {
+  if (typeof Notification === 'undefined') return 'unsupported';
+  return Notification.permission;
+}
+
 export async function requestNotificationPermission(): Promise<
   NotificationPermission | 'unsupported'
 > {
@@ -359,14 +364,65 @@ export async function requestNotificationPermission(): Promise<
   }
 }
 
-export function showLocalNotification(title: string, body: string) {
+export interface LocalNotificationOptions {
+  tag?: string;
+  url?: string;
+  requireInteraction?: boolean;
+}
+
+export function showLocalNotification(
+  title: string,
+  body: string,
+  opts?: LocalNotificationOptions
+) {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+
+  const tag = opts?.tag ?? `fs-reminder-${Date.now()}`;
+  const swOptions: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = {
+    body,
+    icon: '/pwa-192x192.png',
+    badge: '/pwa-192x192.png',
+    tag,
+    renotify: true,
+    requireInteraction: opts?.requireInteraction ?? false,
+    vibrate: [250, 120, 250],
+    data: { url: opts?.url ?? '/' },
+  };
+
+  // Prefer Service Worker showNotification — required on Android Chrome / mobile PWAs
+  // so alerts appear as real system notifications on the phone.
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistration().then(
+      (reg) => {
+        if (reg && typeof reg.showNotification === 'function') {
+          return reg.showNotification(title, swOptions).catch(() => {
+            try {
+              new Notification(title, { body, icon: '/pwa-192x192.png', tag });
+            } catch {
+              // Ignore if blocked in embedded preview iframe
+            }
+          });
+        }
+        try {
+          new Notification(title, { body, icon: '/pwa-192x192.png', tag });
+        } catch {
+          // Ignore if blocked in embedded preview iframe
+        }
+      },
+      () => {
+        try {
+          new Notification(title, { body, icon: '/pwa-192x192.png', tag });
+        } catch {
+          // Ignore if blocked in embedded preview iframe
+        }
+      }
+    );
+    return;
+  }
+
   try {
-    new Notification(title, {
-      body,
-      icon: '/pwa-192x192.png',
-    });
+    new Notification(title, { body, icon: '/pwa-192x192.png', tag });
   } catch {
-    // Silently ignore if notifications blocked inside iframe
+    // Ignore if notifications blocked inside iframe
   }
 }

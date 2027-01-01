@@ -309,27 +309,62 @@ export function calculateMonthlyProgressWithCarry(
   };
 }
 
-/**
- * Determines whether to trigger the monthly report reminder.
- * Triggers strictly on the last day of the month (daysLeft === 0).
- */
-export function getDueReportReminder(todayIso: string): {
+export interface DueReportReminder {
   monthKey: string;
   isEndOfMonth: boolean;
+  isOverdue: boolean;
   daysLeft: number;
-} | null {
+}
+
+/**
+ * Determines whether to show/send a monthly report reminder.
+ *
+ * Rules:
+ * 1. Previous month overdue: if the prior month hasn't been marked sent, keep reminding
+ *    every day until it is sent or marked "Already Sent" (always shown if the user has
+ *    prior-month records or started tracking in/before that month, and also during days
+ *    1–15 of the new month so a fresh device at month start still surfaces it).
+ * 2. End of current month: starts on the 30th (or last day of February) through the 31st
+ *    and continues until sent or marked "Already Sent".
+ */
+export function getDueReportReminder(
+  todayIso: string,
+  submittedReports: Record<string, unknown> = {},
+  records: MinistryRecord[] = [],
+  trackingStartMonth?: string
+): DueReportReminder | null {
   const dt = parseISODate(todayIso);
   const year = dt.getFullYear();
   const monthIndex = dt.getMonth();
   const day = dt.getDate();
+  const currentMonthKey = getMonthKey(year, monthIndex);
+  const prevMonthKey = shiftMonthKey(currentMonthKey, -1);
+
+  const prevSent = Boolean(submittedReports[prevMonthKey]);
+  if (!prevSent) {
+    const hasPrevRecords = records.some((r) => r.date.startsWith(prevMonthKey));
+    const startedInOrBeforePrev = Boolean(trackingStartMonth && trackingStartMonth <= prevMonthKey);
+    const earlyInNewMonth = day <= 15;
+    if (hasPrevRecords || startedInOrBeforePrev || earlyInNewMonth) {
+      return {
+        monthKey: prevMonthKey,
+        isEndOfMonth: false,
+        isOverdue: true,
+        daysLeft: 0,
+      };
+    }
+  }
+
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
   const daysLeft = daysInMonth - day;
+  const currentSent = Boolean(submittedReports[currentMonthKey]);
 
-  if (daysLeft === 0) {
+  if (!currentSent && (day >= 30 || daysLeft === 0)) {
     return {
-      monthKey: getMonthKey(year, monthIndex),
+      monthKey: currentMonthKey,
       isEndOfMonth: true,
-      daysLeft: 0,
+      isOverdue: false,
+      daysLeft,
     };
   }
   return null;

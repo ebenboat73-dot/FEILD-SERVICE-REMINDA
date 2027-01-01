@@ -15,6 +15,7 @@ import { SettingsView } from './components/SettingsView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { SendReportModal } from './components/SendReportModal';
 import { ActivityReminderBanner } from './components/ActivityReminderBanner';
+import { NotificationPermissionModal } from './components/NotificationPermissionModal';
 
 const AppRouter: React.FC = () => {
   const { view } = useApp();
@@ -24,6 +25,7 @@ const AppRouter: React.FC = () => {
       <>
         <ActiveMinistryTimer />
         <ActivityReminderBanner />
+        <NotificationPermissionModal />
         <SendReportModal />
         <OfflineIndicator />
       </>
@@ -38,6 +40,7 @@ const AppRouter: React.FC = () => {
       {view === 'students' && <BibleStudents />}
       {view === 'settings' && <SettingsView />}
       <ActivityReminderBanner />
+      <NotificationPermissionModal />
       <SendReportModal />
       <OfflineIndicator />
     </Layout>

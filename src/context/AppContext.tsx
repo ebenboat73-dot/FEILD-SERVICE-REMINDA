@@ -17,9 +17,13 @@ import {
   EMPTY_STUDENTS,
 } from '../data/seed';
 import {
+  calculateMonthlyMinutesAccounting,
+  formatMonthFullYear,
   formatTimestampLabel,
   getActivityTimestampMs,
+  getBibleStudyStatsForRecords,
   getCurrentMonthKey,
+  getDueReportReminder,
   getStudentInactivityStatus,
   getTodayISO,
   getUnvisitedStudentsForMonth,
@@ -27,7 +31,9 @@ import {
 } from '../utils/dateUtils';
 import {
   configureAlarm,
+  getNotificationPermissionStatus,
   playReminderChime,
+  requestNotificationPermission,
   showLocalNotification,
   stopAlarmSound,
 } from '../utils/alarm';
@@ -193,6 +199,12 @@ interface AppContextValue {
   snoozeActivityReminder: (id: string, minutes: number) => void;
   triggerTestReminder: () => void;
 
+  notificationPermission: NotificationPermission | 'unsupported';
+  notificationPromptOpen: boolean;
+  openNotificationPrompt: () => void;
+  closeNotificationPrompt: () => void;
+  requestPhoneNotifications: () => Promise<NotificationPermission | 'unsupported'>;
+
   preferences: UserPreferences;
   updatePreferences: (patch: Partial<UserPreferences>) => void;
   updateNotifications: (patch: Partial<UserPreferences['notifications']>) => void;
@@ -203,6 +215,7 @@ interface AppContextValue {
 
   submittedReports: Record<string, SubmittedReport>;
   markReportSubmitted: (report: Omit<SubmittedReport, 'sentAt'>) => void;
+  markReportAlreadySent: (monthKey: string) => void;
 
   timer: ActiveTimerState;
   getElapsedSeconds: () => number;
@@ -257,6 +270,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [notifiedUnvisitedMonth, setNotifiedUnvisitedMonth] = useState<string | null>(null);
   const [notifiedAutoDeleteKey, setNotifiedAutoDeleteKey] = useState<string | null>(null);
   const [customToneLoaded, setCustomToneLoaded] = useState(false);
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | 'unsupported'
+  >(() => getNotificationPermissionStatus());
+  const [notificationPromptOpen, setNotificationPromptOpen] = useState(false);
+
+  // Sync permission status if user changes it in phone/browser settings and returns
+  useEffect(() => {
+    const syncPermission = () => {
+      setNotificationPermission(getNotificationPermissionStatus());
+    };
+    window.addEventListener('focus', syncPermission);
+    document.addEventListener('visibilitychange', syncPermission);
+    return () => {
+      window.removeEventListener('focus', syncPermission);
+      document.removeEventListener('visibilitychange', syncPermission);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -549,12 +579,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [students, recordStudiesForStudents, addRecord]
   );
 
+  const openNotificationPrompt = useCallback(() => {
+    setNotificationPermission(getNotificationPermissionStatus());
+    setNotificationPromptOpen(true);
+  }, []);
+
+  const closeNotificationPrompt = useCallback(() => {
+    setNotificationPromptOpen(false);
+  }, []);
+
+  const requestPhoneNotifications = useCallback(async (): Promise<
+    NotificationPermission | 'unsupported'
+  > => {
+    const result = await requestNotificationPermission();
+    setNotificationPermission(result);
+    if (result === 'granted') {
+      setNotificationPromptOpen(false);
+      showLocalNotification(
+        'Phone Notifications Enabled',
+        'Reminders for your planned ministry and Bible studies will appear on this device.',
+        { tag: 'fs-notif-enabled' }
+      );
+      showToast('Phone notifications enabled.');
+    } else if (result === 'denied') {
+      setNotificationPromptOpen(true);
+      showToast('Notifications are blocked in your browser settings.');
+    } else if (result === 'unsupported') {
+      showToast('Phone notifications are not supported in this browser.');
+    }
+    return result;
+  }, [showToast]);
+
   const addActivity = useCallback((input: Omit<ScheduledActivity, 'id'>): ScheduledActivity => {
     const created: ScheduledActivity = {
       ...input,
       id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     };
     setActivities((prev) => [...prev, created]);
+    const perm = getNotificationPermissionStatus();
+    setNotificationPermission(perm);
+    if (perm === 'default') {
+      setNotificationPromptOpen(true);
+    }
     return created;
   }, []);
 
@@ -620,7 +686,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     setDueActivityReminder(sample);
     playReminderChime();
-    showLocalNotification(sample.title, 'Your scheduled activity reminder is working.');
+    showLocalNotification(sample.title, 'Your scheduled activity reminder is working.', {
+      tag: 'fs-test-reminder',
+      requireInteraction: true,
+    });
+    const perm = getNotificationPermissionStatus();
+    setNotificationPermission(perm);
+    if (perm === 'default') {
+      setNotificationPromptOpen(true);
+    }
   }, [preferences.notifications.defaultReminderMinutes]);
 
   // Real-time planned activity reminder checker
@@ -657,7 +731,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           playReminderChime();
           showLocalNotification(
             act.title,
-            `${act.date === getTodayISO() ? 'Today' : act.date} at ${act.time}${act.location ? ` · ${act.location}` : ''}`
+            `${act.date === getTodayISO() ? 'Today' : act.date} at ${act.time}${act.location ? ` · ${act.location}` : ''}`,
+            { tag: `fs-act-${act.id}`, requireInteraction: true }
           );
           break;
         }
@@ -808,6 +883,85 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [idbHydrated, students, records, notifiedAutoDeleteKey, showToast]);
 
+  // Phone notification reminder for due end-of-month (30th/31st) and overdue previous-month reports.
+  // Repeats each new day and every 6 hours until sent or marked "Already Sent".
+  useEffect(() => {
+    if (!idbHydrated || !preferences.notifications.monthlyReportReminders) return;
+
+    const NOTIF_STORAGE_KEY = 'fs-monthly-report-notif-v1';
+    const REPEAT_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+    const checkMonthlyReportNotification = () => {
+      const todayIso = getTodayISO();
+      const due = getDueReportReminder(
+        todayIso,
+        submittedReports,
+        records,
+        preferences.trackingStartMonth
+      );
+      if (!due) return;
+
+      let last: { monthKey: string; dateIso: string; sentAtMs: number } | null = null;
+      try {
+        const raw = localStorage.getItem(NOTIF_STORAGE_KEY);
+        if (raw) {
+          last = JSON.parse(raw) as { monthKey: string; dateIso: string; sentAtMs: number };
+        }
+      } catch {
+        // Ignore storage errors
+      }
+
+      const now = Date.now();
+      const shouldNotify =
+        !last ||
+        last.monthKey !== due.monthKey ||
+        last.dateIso !== todayIso ||
+        now - last.sentAtMs >= REPEAT_INTERVAL_MS;
+
+      if (!shouldNotify) return;
+
+      const label = formatMonthFullYear(due.monthKey);
+      const title = due.isOverdue
+        ? `Previous Month Report Due (${label})`
+        : `Monthly Report Reminder (${label})`;
+      const body = due.isOverdue
+        ? `Your ${label} report hasn't been sent yet. Open the app to send it or tap Already Sent.`
+        : `Time to send your ${label} report. This reminder continues until sent or marked already sent.`;
+
+      if (getNotificationPermissionStatus() === 'granted') {
+        showLocalNotification(title, body, {
+          tag: `fs-monthly-report-${due.monthKey}`,
+          requireInteraction: true,
+        });
+        try {
+          localStorage.setItem(
+            NOTIF_STORAGE_KEY,
+            JSON.stringify({ monthKey: due.monthKey, dateIso: todayIso, sentAtMs: now })
+          );
+        } catch {
+          // Ignore storage errors
+        }
+      }
+    };
+
+    checkMonthlyReportNotification();
+    const id = window.setInterval(checkMonthlyReportNotification, 60_000);
+    window.addEventListener('focus', checkMonthlyReportNotification);
+    document.addEventListener('visibilitychange', checkMonthlyReportNotification);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', checkMonthlyReportNotification);
+      document.removeEventListener('visibilitychange', checkMonthlyReportNotification);
+    };
+  }, [
+    idbHydrated,
+    preferences.notifications.monthlyReportReminders,
+    preferences.trackingStartMonth,
+    submittedReports,
+    records,
+    notificationPermission,
+  ]);
+
   const markReportSubmitted = useCallback(
     (report: Omit<SubmittedReport, 'sentAt'>) => {
       const entry: SubmittedReport = {
@@ -816,9 +970,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
       setSubmittedReports((prev) => ({ ...prev, [report.monthKey]: entry }));
       setPreferences((prev) => ({ ...prev, dismissedReminderMonth: report.monthKey }));
-      showToast(`Report for ${report.monthKey} marked as sent.`);
+      try {
+        const raw = localStorage.getItem('fs-monthly-report-notif-v1');
+        if (raw) {
+          const parsed = JSON.parse(raw) as { monthKey?: string };
+          if (parsed.monthKey === report.monthKey) {
+            localStorage.removeItem('fs-monthly-report-notif-v1');
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      showToast(`Report for ${formatMonthFullYear(report.monthKey)} marked as sent.`);
     },
     [showToast]
+  );
+
+  const markReportAlreadySent = useCallback(
+    (monthKey: string) => {
+      const accounting = calculateMonthlyMinutesAccounting(monthKey, records);
+      const filtered = records.filter((r) => r.date.startsWith(monthKey));
+      const studyStats = getBibleStudyStatsForRecords(filtered, students);
+      const initialCalls = filtered.reduce((acc, r) => acc + r.initialCalls, 0);
+      const returnVisits = filtered.reduce((acc, r) => acc + r.returnVisits, 0);
+      markReportSubmitted({
+        monthKey,
+        sharedInMinistry: accounting.availableMinutes > 0 || studyStats.uniquePeopleCount > 0,
+        totalMinutes: accounting.reportedHours * 60,
+        rawMinutes: accounting.loggedMinutes,
+        carriedInMinutes: accounting.carriedInMinutes,
+        carriedOutMinutes: accounting.carriedOutMinutes,
+        bibleStudies: studyStats.uniquePeopleCount,
+        initialCalls,
+        returnVisits,
+      });
+    },
+    [records, students, markReportSubmitted]
   );
 
   const getElapsedSeconds = useCallback(() => {
@@ -1013,6 +1200,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         dismissActivityReminder,
         snoozeActivityReminder,
         triggerTestReminder,
+        notificationPermission,
+        notificationPromptOpen,
+        openNotificationPrompt,
+        closeNotificationPrompt,
+        requestPhoneNotifications,
         preferences,
         updatePreferences,
         updateNotifications,
@@ -1022,6 +1214,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         clearCustomAlarmTone,
         submittedReports,
         markReportSubmitted,
+        markReportAlreadySent,
         timer,
         getElapsedSeconds,
         startTimer,

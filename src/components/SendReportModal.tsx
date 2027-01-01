@@ -56,7 +56,6 @@ export const SendReportModal: React.FC = () => {
   }, [records, students, monthKey]);
 
   const [sharedInMinistry, setSharedInMinistry] = useState(true);
-  const [includePersonalNotes, setIncludePersonalNotes] = useState(false);
   const [comments, setComments] = useState('');
   const [recipient, setRecipient] = useState('');
 
@@ -92,10 +91,6 @@ export const SendReportModal: React.FC = () => {
       lines.push(`Hours: ${minuteAccounting.reportedHours}`);
     }
     lines.push(`Bible Studies: ${monthSummary.bibleStudies}`);
-    if (includePersonalNotes) {
-      lines.push(`Initial Calls: ${monthSummary.initialCalls}`);
-      lines.push(`Return Visits: ${monthSummary.returnVisits}`);
-    }
     if (comments.trim()) {
       lines.push(`Comments: ${comments.trim()}`);
     }
@@ -106,8 +101,7 @@ export const SendReportModal: React.FC = () => {
     sharedInMinistry,
     isPioneer,
     minuteAccounting.reportedHours,
-    monthSummary,
-    includePersonalNotes,
+    monthSummary.bibleStudies,
     comments,
   ]);
 
@@ -231,11 +225,6 @@ export const SendReportModal: React.FC = () => {
                 {monthSummary.totalStudySessions} study sessions logged)
               </span>
             )}
-            {includePersonalNotes && (
-              <span>
-                {monthSummary.initialCalls} Initial calls · {monthSummary.returnVisits} Return visits
-              </span>
-            )}
           </div>
         </div>
 
@@ -249,17 +238,6 @@ export const SendReportModal: React.FC = () => {
               type="checkbox"
               checked={sharedInMinistry}
               onChange={(e) => setSharedInMinistry(e.target.checked)}
-              className="fs-checkbox w-5 h-5 rounded border-outline-variant"
-            />
-          </label>
-          <label className="flex items-center justify-between gap-2 cursor-pointer py-1">
-            <span className="font-body text-body-md text-on-surface">
-              Include initial calls &amp; return visits
-            </span>
-            <input
-              type="checkbox"
-              checked={includePersonalNotes}
-              onChange={(e) => setIncludePersonalNotes(e.target.checked)}
               className="fs-checkbox w-5 h-5 rounded border-outline-variant"
             />
           </label>
@@ -346,7 +324,7 @@ export const SendReportModal: React.FC = () => {
           onClick={handleMarkSent}
           className="w-full min-h-[48px] rounded-md bg-primary text-on-primary font-label text-label-lg hover:opacity-95 transition-opacity"
         >
-          {existing ? 'Update Sent Report Status' : 'Mark Report as Sent'}
+          {existing ? 'Update Sent Report Status' : 'Report Already Sent'}
         </button>
       </div>
     </Modal>
