@@ -268,14 +268,17 @@ export const HomeDashboard: React.FC = () => {
             <h1 className="font-headline text-headline-md text-on-surface">Field Service</h1>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setView('settings')}
-          aria-label="Open settings"
-          className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low transition-colors shrink-0"
-        >
-          <Settings className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <PWAInstallButton variant="button" compactLabel />
+          <button
+            type="button"
+            onClick={() => setView('settings')}
+            aria-label="Open settings"
+            className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low transition-colors shrink-0"
+          >
+            <Settings className="w-5 h-5" />
+          </button>
+        </div>
       </header>
 
       {/* Active Timer Resume Banner */}

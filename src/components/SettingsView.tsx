@@ -363,9 +363,7 @@ export const SettingsView: React.FC = () => {
               <ChevronRight className="w-5 h-5 text-on-surface-variant shrink-0" />
             </button>
           </li>
-          <li>
-            <PWAInstallButton variant="row" />
-          </li>
+          <PWAInstallButton variant="row" />
         </ul>
       </section>
 

@@ -127,7 +127,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-md bg-on-surface text-surface font-label text-label-md shadow-md whitespace-nowrap"
+          className="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-2rem)] px-4 py-2.5 rounded-md bg-on-surface text-surface font-label text-label-md shadow-md text-center"
         >
           {toastMessage}
         </div>

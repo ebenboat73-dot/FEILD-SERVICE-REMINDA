@@ -22,6 +22,7 @@ export default defineConfig(() => {
           theme_color: '#FFFCF5',
           background_color: '#FFFCF5',
           display: 'standalone',
+          prefer_related_applications: false,
           start_url: '/',
           scope: '/',
           icons: [

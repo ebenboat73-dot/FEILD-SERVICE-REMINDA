@@ -40,6 +40,7 @@ import {
 } from '../utils/dateUtils';
 import { findExactStudentMatch } from '../utils/studentUtils';
 import { Modal } from './Modal';
+import { PWAInstallButton } from './PWAInstallButton';
 import { StudentNameInput } from './StudentNameInput';
 
 export const MinistryDetails: React.FC = () => {
@@ -909,6 +910,9 @@ export const MinistryDetails: React.FC = () => {
           </div>
         )}
       </section>
+
+      {/* Install App Card */}
+      <PWAInstallButton variant="card" />
 
       {/* Dedicated "Add Studies" Multi-Select Modal */}
       <Modal
